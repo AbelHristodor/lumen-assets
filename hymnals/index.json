@@ -1,0 +1,83 @@
+[
+  {
+    "code": "ro_ic920",
+    "name": "Imnuri Creștine 920",
+    "abbreviation": "IC920",
+    "language": "Română",
+    "songs": 921,
+    "default": true,
+    "public_domain": null
+  },
+  {
+    "code": "ro_ic736",
+    "name": "Imnuri Creștine 736",
+    "abbreviation": "IC736",
+    "language": "Română",
+    "songs": 737,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "ro_tineret",
+    "name": "Imnuri Tineret",
+    "abbreviation": "TI",
+    "language": "Română",
+    "songs": 69,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "ro_companioni",
+    "name": "Imnuri Companioni",
+    "abbreviation": "CO",
+    "language": "Română",
+    "songs": 63,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "ro_exploratori",
+    "name": "Imnuri Exploratori",
+    "abbreviation": "EX",
+    "language": "Română",
+    "songs": 150,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "ro_licurici",
+    "name": "Imnuri Licurici",
+    "abbreviation": "LI",
+    "language": "Română",
+    "songs": 86,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "ro_amicus",
+    "name": "Imnuri AMiCUS",
+    "abbreviation": "AM",
+    "language": "Română",
+    "songs": 36,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "ro_alte",
+    "name": "Alte imnuri",
+    "abbreviation": "AI",
+    "language": "Română",
+    "songs": 75,
+    "default": false,
+    "public_domain": null
+  },
+  {
+    "code": "it_cl",
+    "name": "Canti di Lode",
+    "abbreviation": "CL",
+    "language": "Italiano",
+    "songs": 566,
+    "default": true,
+    "public_domain": null
+  }
+]

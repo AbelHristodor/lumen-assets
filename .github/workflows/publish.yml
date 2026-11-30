@@ -1,0 +1,61 @@
+name: Publish catalog
+
+# Every push to main checks the catalog and replaces the files of the release
+# named catalog. Lumen reads hymnals.json and one zip per hymnal from there.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    name: Check and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The check is Lumen's own test, so it reads songs the way the app does.
+      - name: Check out Lumen
+        uses: actions/checkout@v4
+        with:
+          repository: AbelHristodor/lumen
+          path: lumen
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lumen
+
+      - name: Check the catalog
+        working-directory: lumen
+        env:
+          LUMEN_ASSETS: ${{ github.workspace }}
+        run: cargo test -p sda-core --test hymnal_test
+
+      - name: Zip each hymnal and copy the index
+        run: |
+          mkdir -p dist
+          cp hymnals/index.json dist/hymnals.json
+          for dir in hymnals/*/; do
+            code=$(basename "$dir")
+            (cd "$dir" && zip -qr "$GITHUB_WORKSPACE/dist/$code.zip" .)
+          done
+          ls -l dist
+
+      # Every file is uploaded again, so every app downloads its hymnals once
+      # more after a push. The whole catalog is about one megabyte.
+      - name: Replace the files of the catalog release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view catalog > /dev/null 2>&1 || gh release create catalog \
+            --title "Hymnal catalog" \
+            --notes "Lumen downloads its hymnals from here. The files are replaced on every push to main."
+          gh release upload catalog dist/* --clobber
