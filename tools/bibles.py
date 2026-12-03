@@ -3,8 +3,10 @@
 import io
 import json
 import re
+import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 
 
 class ConvertError(Exception):
@@ -74,3 +76,103 @@ def zip_bytes(code, books):
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr(info, data.encode(), compresslevel=9)
     return buf.getvalue()
+
+
+FIXED_CODES = {"RomanianBible.xml": "ro_vdc", "EnglishKJBible.xml": "en_kjv"}
+KEYS = ("code", "name", "abbreviation", "language", "public_domain", "copyright", "source", "release")
+RELEASE_SIZE = 900
+
+
+def split_name(filename):
+    stem = filename.removesuffix("Bible.xml")
+    prefix = re.match(r"(?:[A-Z][a-z]+)+", stem).group(0)
+    return prefix, stem[len(prefix):]
+
+
+def read_header(path):
+    with open(path, "rb") as f:
+        for _, el in ET.iterparse(f, events=("start",)):
+            return dict(el.attrib)
+
+
+def short_name(link):
+    url = urllib.parse.urlsplit(link)
+    if url.hostname not in ("www.bible.com", "bible.com"):
+        return ""
+    name = url.path.rstrip("/").rpartition("/")[2].rpartition(".")[2]
+    # some links are escaped twice
+    while (decoded := urllib.parse.unquote(name)) != name:
+        name = decoded
+    return name
+
+
+def license_flag(text):
+    low = text.lower()
+    if "public domain" in low:
+        return True
+    if any(w in low for w in ("©", "copyright", "creative commons", "reserved")):
+        return False
+    return None
+
+
+def _slug(text):
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def propose(filename, attrs, languages, index):
+    prefix, qualifier = split_name(filename)
+    row = languages[prefix]
+    short = short_name(attrs.get("link", ""))
+    word = row.get("version", "") + qualifier
+    codes = {e["code"] for e in index}
+    version = _slug(short) or _slug(word)
+    code = ""
+    if version:
+        for c in (f"{row['code']}_{version}", f"{row['code']}_{version}{_slug(qualifier)}"):
+            if c not in codes:
+                code = c
+                break
+    names = [attrs[k] for k in ("bible", "title", "name", "language", "translation") if k in attrs]
+    parts = [attrs[k] for k in ("status", "Copyright", "copyright", "version", "info") if k in attrs]
+    if "bible" in attrs and "translation" in attrs:
+        parts.append(attrs["translation"])
+    copyright = " ".join(parts)
+    counts = Counter(e["release"] for e in index)
+    n = 1
+    while counts[f"bibles-{n}"] >= RELEASE_SIZE:
+        n += 1
+    return {
+        "code": FIXED_CODES.get(filename, code),
+        "name": names[0].strip().removesuffix(" - No Year") if names else "",
+        "abbreviation": short or word,
+        "language": row["language"],
+        "public_domain": license_flag(copyright),
+        "copyright": copyright,
+        "source": filename,
+        "release": f"bibles-{n}",
+    }
+
+
+def check(index, languages):
+    problems = []
+    lang_codes = {row["code"] for row in languages.values()}
+    for e in index:
+        for k in KEYS:
+            if k not in e or (e[k] in ("", None) and k not in ("copyright", "public_domain")):
+                problems.append(f"{e.get('source')}: {k} is missing or empty")
+        code = e.get("code", "")
+        if code and not re.fullmatch(r"[a-z]{2,3}_[a-z0-9]+", code):
+            problems.append(f"{e.get('source')}: bad code {code!r}")
+        elif code and code.partition("_")[0] not in lang_codes:
+            problems.append(f"{e.get('source')}: language of {code!r} is not in languages")
+    for k in ("code", "source"):
+        for value, n in Counter(e.get(k) for e in index if e.get(k)).items():
+            if n > 1:
+                problems.append(f"{k} {value!r} repeats")
+    for release, n in Counter(e.get("release") for e in index).items():
+        if n > RELEASE_SIZE:
+            problems.append(f"release {release} has {n} entries, more than {RELEASE_SIZE}")
+    order = [(e.get("language", ""), e.get("code", "")) for e in index]
+    if order != sorted(order):
+        problems.append("index is not sorted by language and code")
+    return problems
