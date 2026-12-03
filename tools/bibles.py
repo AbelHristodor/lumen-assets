@@ -99,7 +99,11 @@ def short_name(link):
     url = urllib.parse.urlsplit(link)
     if url.hostname not in ("www.bible.com", "bible.com"):
         return ""
-    name = url.path.rstrip("/").rpartition("/")[2].rpartition(".")[2]
+    # the last part is <BOOK>.<chapter>.<SHORT NAME> and the short name may hold dots
+    parts = url.path.rstrip("/").rpartition("/")[2].split(".", 2)
+    if len(parts) < 3:
+        return ""
+    name = parts[2]
     # some links are escaped twice
     while (decoded := urllib.parse.unquote(name)) != name:
         name = decoded

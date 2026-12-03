@@ -148,6 +148,10 @@ class NameTest(Base):
         self.assertEqual(short_name("https://bible.com/bible/126/GEN.19.NTR"), "NTR")
         self.assertEqual(short_name("https://www.bible.com/bible/1/GEN.1.%D0%91%D0%91%D0%9B"), "ББЛ")
         self.assertEqual(short_name("https://www.bible.com/bible/1/GEN.1.%25D0%2591"), "Б")
+        self.assertEqual(short_name("https://www.bible.com/bible/1981/EPH.4.%25D8%25AA.%25D9%2583.%25D8%25B9"), "ت.ك.ع")
+        self.assertEqual(short_name("https://www.bible.com/bible/877/MAT.1.BIBEL.HEUTE"), "BIBEL.HEUTE")
+        self.assertEqual(short_name("https://www.bible.com/bible/126/GEN.19"), "")
+        self.assertEqual(short_name("https://www.bible.com/bible/126"), "")
         self.assertEqual(short_name("https://biblehub.com/cro/acts/4.htm"), "")
         self.assertEqual(short_name("Cant Find"), "")
 
@@ -179,6 +183,10 @@ class ProposeTest(unittest.TestCase):
     def test_propose_short_name_code_drops_non_ascii_letters_and_digits(self):
         e = propose("Romanian2021Bible.xml", {"language": "x", "link": "https://www.bible.com/bible/1/GEN.1.NTR-ă2"}, LANGS, [])
         self.assertEqual((e["code"], e["abbreviation"]), ("ro_ntr2", "NTR-ă2"))
+
+    def test_propose_short_name_with_a_dot(self):
+        e = propose("Romanian2021Bible.xml", {"language": "x", "link": "https://www.bible.com/bible/877/MAT.1.BIBEL.HEUTE"}, LANGS, [])
+        self.assertEqual((e["code"], e["abbreviation"]), ("ro_bibelheute", "BIBEL.HEUTE"))
 
     def test_propose_from_version_word_and_qualifier(self):
         e = propose("GermanLuther1912Bible.xml", {"translation": "German Luther 1912"}, LANGS, [])
