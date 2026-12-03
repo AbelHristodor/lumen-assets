@@ -215,7 +215,7 @@ def discover(beblia_dir, repo_dir):
     known = {e["source"] for e in index}
     gone = [f"source file is gone: {s}" for s in sorted(known - set(files))]
     new = [n for n in files if n not in known]
-    unknown = [f"no row in languages.json: {n}" for n in new if split_name(n)[0] not in languages]
+    unknown = [f"no row in languages.json: {n}" for n in files if split_name(n)[0] not in languages]
     if gone or unknown:
         raise SystemExit("\n".join(gone + unknown))
     for n in new:
@@ -236,13 +236,13 @@ def build(beblia_dir, out_dir, repo_dir, base_url):
     for i, e in enumerate(index, 1):
         try:
             books, file_odd = convert(os.path.join(beblia_dir, e["source"]))
+            os.makedirs(os.path.join(out_dir, e["release"]), exist_ok=True)
+            with open(os.path.join(out_dir, e["release"], f"{e['code']}.zip"), "wb") as f:
+                f.write(zip_bytes(e["code"], books))
         except Exception:
             print(f"failed: {e['source']}", file=sys.stderr)
             raise
         odd.update(file_odd)
-        os.makedirs(os.path.join(out_dir, e["release"]), exist_ok=True)
-        with open(os.path.join(out_dir, e["release"], f"{e['code']}.zip"), "wb") as f:
-            f.write(zip_bytes(e["code"], books))
         public.append({k: v for k, v in e.items() if k not in ("source", "release")}
                       | {"url": f"{base_url}/{e['release']}/{e['code']}.zip", "coverage": coverage(books)})
         if i % 50 == 0:
@@ -258,6 +258,13 @@ def plan_publish(local, remote):
             sorted(n for n in remote if n not in local))
 
 
+def wanted_files(index):
+    wanted = {}
+    for e in index:
+        wanted.setdefault(e["release"], []).append(f"{e['code']}.zip")
+    return {r: sorted(names) for r, names in wanted.items()}
+
+
 def _gh(*args):
     tries = 0
     while True:
@@ -265,10 +272,13 @@ def _gh(*args):
         if r.returncode == 0:
             return r.stdout
         if "rate limit" in r.stderr.lower():
-            # not through _gh, a failing reset lookup must not wait forever
+            # direct because through _gh a rate limited lookup would recurse, a failed one waits a minute
             reset = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core.reset"],
-                                   capture_output=True, text=True, check=True).stdout
-            time.sleep(max(0, int(reset) - time.time()) + 5)
+                                   capture_output=True, text=True).stdout
+            try:
+                time.sleep(max(0, int(reset) - time.time()) + 5)
+            except ValueError:
+                time.sleep(60)
             continue
         tries += 1
         if tries == 3:
@@ -280,12 +290,15 @@ def _sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def publish(out_dir):
+def publish(out_dir, repo_dir):
+    wanted = wanted_files(_load(repo_dir)[0])
+    missing = [os.path.join(out_dir, r, n) for r, names in wanted.items() for n in names
+               if not os.path.isfile(os.path.join(out_dir, r, n))]
+    if missing:
+        raise SystemExit("missing from the build:\n" + "\n".join(missing))
     tags = set(_gh("release", "list", "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName").split())
-    for tag in sorted(os.listdir(out_dir)):
+    for tag in sorted(set(wanted) | {t for t in tags if re.fullmatch(r"bibles-[0-9]+", t)}):
         folder = os.path.join(out_dir, tag)
-        if not (os.path.isdir(folder) and re.fullmatch(r"bibles-[0-9]+", tag)):
-            continue
         if tag not in tags:
             _gh("release", "create", tag, "--title", f"Bibles {tag.removeprefix('bibles-')}",
                 "--notes", "Lumen downloads its Bibles from here.")
@@ -295,7 +308,7 @@ def publish(out_dir):
                         "--jq", '.[] | [.name, .digest // ""] | @tsv').splitlines():
             name, _, digest = line.partition("\t")
             remote[name] = digest.removeprefix("sha256:")
-        local = {n: _sha256(os.path.join(folder, n)) for n in os.listdir(folder)}
+        local = {n: _sha256(os.path.join(folder, n)) for n in wanted.get(tag, [])}
         up, gone = plan_publish(local, remote)
         print(f"{tag}: {len(up)} to upload, {len(gone)} to delete")
         for i in range(0, len(up), 20):
@@ -328,7 +341,7 @@ def main(argv=None):
     elif a.cmd == "build":
         build(a.beblia, a.out, REPO, a.base_url)
     else:
-        publish(a.out)
+        publish(a.out, REPO)
 
 
 if __name__ == "__main__":

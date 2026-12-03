@@ -2,12 +2,15 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
-from bibles import (ConvertError, build, check, convert, coverage, discover, license_flag,
-                    plan_publish, propose, read_header, short_name, split_name, zip_bytes)
+from bibles import (ConvertError, _gh, build, check, convert, coverage, discover, license_flag,
+                    plan_publish, propose, read_header, short_name, split_name, wanted_files,
+                    zip_bytes)
 
 GEN_1_1 = '<book number="1"><chapter number="1"><verse number="1">a</verse></chapter></book>'
 
@@ -298,6 +301,18 @@ class PublishTest(unittest.TestCase):
                                 {"a.zip": "1", "b.zip": "9", "old.zip": "4"})
         self.assertEqual((up, gone), (["b.zip", "c.zip"], ["old.zip"]))
 
+    def test_wanted_files(self):
+        index = [entry(1, code="ro_b"), entry(2, code="ro_a"), entry(3, code="ro_c", release="bibles-2")]
+        self.assertEqual(wanted_files(index), {"bibles-1": ["ro_a.zip", "ro_b.zip"], "bibles-2": ["ro_c.zip"]})
+
+    def test_gh_waits_a_minute_when_the_rate_limit_lookup_fails(self):
+        runs = [subprocess.CompletedProcess([], 1, "", "API rate limit exceeded"),
+                subprocess.CompletedProcess([], 1, "", "boom"),
+                subprocess.CompletedProcess([], 0, "done", "")]
+        with mock.patch("bibles.subprocess.run", side_effect=runs), mock.patch("bibles.time.sleep") as sleep:
+            self.assertEqual(_gh("release", "list"), "done")
+        sleep.assert_called_once_with(60)
+
 
 def bible_xml(body=GEN_1_1, **attrs):
     head = "".join(f' {k}="{v}"' for k, v in attrs.items())
@@ -363,7 +378,8 @@ class CommandTest(unittest.TestCase):
         self.assertIn("GoneBible.xml", str(cm.exception))
         self.assertIn("LostBible.xml", str(cm.exception))
         self.assertEqual(self.read_index(), before)
-        os.remove(self.index_path)
+        self.set_index([GOOD | {"source": "KlingonBible.xml"}])
+        before = self.read_index()
         self.put("RomanianBible.xml", bible_xml(translation="x"))
         self.put("KlingonBible.xml", bible_xml(translation="x"))
         self.put("VulcanBible.xml", bible_xml(translation="x"))
@@ -371,7 +387,7 @@ class CommandTest(unittest.TestCase):
             discover(self.beblia, self.repo)
         self.assertIn("KlingonBible.xml", str(cm.exception))
         self.assertIn("VulcanBible.xml", str(cm.exception))
-        self.assertFalse(os.path.exists(self.index_path))
+        self.assertEqual(self.read_index(), before)
 
     def test_build_writes_zips_and_the_public_index(self):
         self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
@@ -401,6 +417,17 @@ class CommandTest(unittest.TestCase):
             build(self.beblia, self.out, self.repo, base_url="http://h/x")
         self.assertIn("Romanian2021Bible.xml", stderr.getvalue())
         self.assertFalse(os.path.exists(os.path.join(self.out, "bibles.json")))
+
+    def test_build_names_a_file_it_cannot_write(self):
+        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+        self.put("Romanian2021Bible.xml", bible_xml())
+        os.makedirs(self.out)
+        open(os.path.join(self.out, "bibles-1"), "w").close()  # a file where the release folder goes
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr), \
+                self.assertRaises(OSError):
+            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+        self.assertIn("Romanian2021Bible.xml", stderr.getvalue())
 
     def test_build_refuses_an_index_that_fails_check(self):
         self.set_index([GOOD | {"code": "", "source": "Romanian2021Bible.xml"}])
