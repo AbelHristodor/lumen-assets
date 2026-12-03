@@ -77,6 +77,29 @@ class ConvertTest(Base):
         self.assertEqual(len(books), 66)
         self.assertNotIn([["x"]], books)
 
+    def test_book_that_wraps_books_is_dropped_and_counted(self):
+        books, odd = convert(self.xml('<book number="40">'
+            '<book number="40"><chapter number="1"><verse number="1">a</verse></chapter></book>'
+            '<book number="41"><chapter number="1"><verse number="1">b</verse></chapter></book>'
+            '</book>'))
+        self.assertEqual(books[39], [["a"]])
+        self.assertEqual(books[40], [["b"]])
+        self.assertEqual(odd["books_nested"], 1)
+
+    def test_wrapper_book_with_its_own_chapters_fails(self):
+        path = self.xml('<book number="1"><chapter number="1"><verse number="1">a</verse></chapter>'
+                        '<book number="2"><chapter number="2"><verse number="1">b</verse></chapter></book></book>')
+        with self.assertRaises(ConvertError) as cm:
+            convert(path)
+        self.assertIn(path, str(cm.exception))
+
+    def test_verse_below_its_chapter_level_fails(self):
+        path = self.xml('<book number="1"><chapter number="1"><verse number="1">a</verse>'
+                        '<p><verse number="2">b</verse></p></chapter></book>')
+        with self.assertRaises(ConvertError) as cm:
+            convert(path)
+        self.assertIn(path, str(cm.exception))
+
     def test_bad_numbers_fail(self):
         bodies = [
             '<book number="1"><chapter number="1"><verse number="1-2">a</verse></chapter></book>',

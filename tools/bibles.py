@@ -35,23 +35,36 @@ def _put(items, n, value, blank):
     items[n - 1] = value
 
 
+def _children(el, tag, path):
+    found = el.findall(tag)
+    if len(found) != len(list(el.iter(tag))):
+        raise ConvertError(f"{path}: a {tag} is not a direct child of its {el.tag}")
+    return found
+
+
 def convert(path):
     books = [[] for _ in range(66)]
-    odd = {"books_outside_canon": 0}
+    odd = {"books_outside_canon": 0, "books_nested": 0}
     seen_books = set()
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as e:
         raise ConvertError(f"{path}: {e}") from e
     for book in root.iter("book"):
+        if book.find("book") is not None:
+            # a book that only wraps books, its inner books come next in iter
+            if book.find("chapter") is not None:
+                raise ConvertError(f"{path}: book {book.get('number')!r} holds books and chapters")
+            odd["books_nested"] += 1
+            continue
         b = _number(book, seen_books, path, low=0)
         chapters = []
         seen_chapters = set()
-        for chapter in book.iter("chapter"):
+        for chapter in _children(book, "chapter", path):
             c = _number(chapter, seen_chapters, path)
             verses = []
             seen_verses = set()
-            for verse in chapter.iter("verse"):
+            for verse in _children(chapter, "verse", path):
                 v = _number(verse, seen_verses, path)
                 _put(verses, v, " ".join("".join(verse.itertext()).split()), str)
             _put(chapters, c, verses, list)
