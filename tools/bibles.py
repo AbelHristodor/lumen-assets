@@ -41,7 +41,7 @@ def _children(el, tag, path):
 
 def convert(path):
     books = [[] for _ in range(66)]
-    odd = {"books_outside_canon": 0, "books_nested": 0}
+    odd = {"books_outside_canon": 0, "verses_outside_canon": 0, "books_nested": 0}
     seen_books = set()
     try:
         root = ET.parse(path).getroot()
@@ -67,10 +67,16 @@ def convert(path):
             _put(chapters, c, verses, list)
         if not 1 <= b <= 66:
             odd["books_outside_canon"] += 1
+            odd["verses_outside_canon"] += sum(1 for ch in chapters for v in ch if v)
         else:
             books[b - 1] = chapters
-    if not any(v for book in books for ch in book for v in ch):
+    placed = sum(1 for book in books for ch in book for v in ch if v)
+    if not placed:
         raise ConvertError(f"{path}: no verse text")
+    # a verse in a place the reader does not look would be lost in silence
+    found = sum(1 for v in root.iter("verse") if "".join(v.itertext()).split())
+    if found != placed + odd["verses_outside_canon"]:
+        raise ConvertError(f"{path}: {found} verses hold text but {placed + odd['verses_outside_canon']} were read")
     return books, odd
 
 
@@ -102,14 +108,19 @@ CODE = r"[a-z]{2,3}_[a-z0-9]+"
 
 def split_name(filename):
     stem = filename.removesuffix("Bible.xml")
-    prefix = re.match(r"(?:[A-Z][a-z]+)+", stem).group(0)
+    prefix = re.match(r"(?:[A-Z][a-z]+)*", stem).group(0)
+    if not prefix:
+        raise ValueError(f"{filename}: the name does not start with a word such as Romanian")
     return prefix, stem[len(prefix):]
 
 
 def read_header(path):
     with open(path, "rb") as f:
-        for _, el in ET.iterparse(f, events=("start",)):
-            return dict(el.attrib)
+        try:
+            for _, el in ET.iterparse(f, events=("start",)):
+                return dict(el.attrib)
+        except ET.ParseError as e:
+            raise ConvertError(f"{path}: {e}") from e
 
 
 def short_name(link):
@@ -228,11 +239,25 @@ def discover(xml_dir, repo_dir):
                    if n.endswith("Bible.xml") and os.path.isfile(os.path.join(xml_dir, n)))
     known = {e["source"] for e in index}
     new = [n for n in files if n not in known]
-    unknown = [f"no row in languages.json: {n}" for n in files if not {"".join(split_name(n)), split_name(n)[0]} & languages.keys()]
-    if unknown:
-        raise SystemExit("\n".join(unknown))
+    problems = []
+    for n in files:
+        try:
+            prefix, qualifier = split_name(n)
+        except ValueError as e:
+            problems.append(str(e))
+            continue
+        if not {prefix + qualifier, prefix} & languages.keys():
+            problems.append(f"no row in languages.json: {n}")
+    headers = {}
     for n in new:
-        index.append(propose(n, read_header(os.path.join(xml_dir, n)), languages, index))
+        try:
+            headers[n] = read_header(os.path.join(xml_dir, n))
+        except ConvertError as e:
+            problems.append(str(e))
+    if problems:
+        raise SystemExit("\n".join(problems))
+    for n in new:
+        index.append(propose(n, headers[n], languages, index))
     _write_index(index, index_path)
     return len(new)
 
@@ -244,6 +269,9 @@ def build(xml_dir, repo_dir, all=False):
     todo = [e for e in index if all or "coverage" not in e
             or not os.path.exists(os.path.join(bibles, f"{e['code']}.zip"))]
     problems = [f"{e['source']}: bad code {e['code']!r}" for e in todo if not re.fullmatch(CODE, e["code"])]
+    used = Counter(e["code"] for e in index)
+    problems += [f"{e['source']}: code {e['code']!r} is used by more than one entry" for e in todo
+                 if e["code"] and used[e["code"]] > 1]
     problems += [f"{e['source']}: source file is missing" for e in todo
                  if not os.path.isfile(os.path.join(xml_dir, e["source"]))]
     if problems:

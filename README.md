@@ -11,7 +11,7 @@ A code uses only letters, digits and `_`. The part before `_` is the language, a
 
 ## Publishing
 
-A push to `main` that changes `hymnals` runs the Publish catalog workflow. It checks the catalog with Lumen's own test. Then it uploads `hymnals.json` and one `<code>.zip` per hymnal to the release named `catalog`. These overwrite the hymnal files of the same name. It leaves every other file of the release alone.
+Only a push to `main` that changes `hymnals` runs the Publish catalog workflow. It can also be run by hand. It checks the catalog with Lumen's own test. Then it uploads `hymnals.json` and one `<code>.zip` per hymnal to the release named `catalog`. These overwrite the hymnal files of the same name. It leaves every other file of the release alone.
 
 Lumen reads from `https://github.com/AbelHristodor/lumen-assets/releases/download/catalog`. It checks that address at every start and downloads a hymnal again when its file changed. There are no versions. The newest push is what every app gets.
 
@@ -63,7 +63,7 @@ A code is `<lang>_<version>`, as in `ro_vdc` or `en_kjv`. It matches `^[a-z]{2,3
 
 An entry of the index has `code`, `name`, `abbreviation`, `language`, `public_domain`, `copyright`, `coverage` and `source`. `coverage` is `full`, `nt` or `partial`. `source` is the name of the XML file the Bible was made from.
 
-A zip holds `<code>.json`, an array of the 66 books in canon order. Each book is `{"chapters": [[verse, ...]]}`. A missing book has no chapters. A missing verse is an empty string.
+A zip holds `<code>.json`, an array of the 66 books in canon order. Each book is `{"chapters": [[verse, ...]]}`. A missing book has no verse with text. A missing verse is an empty string.
 
 Run the commands from the repo root:
 
@@ -73,11 +73,11 @@ python3 tools/bibles.py check
 python3 tools/bibles.py build <xml dir>
 ```
 
-`discover` adds an entry for every `*Bible.xml` file in the folder that no entry names. It never changes an entry that exists. It leaves `code` empty when it cannot make one. It stops when a file has no row in `bibles/languages.json`.
+`discover` adds an entry for every `*Bible.xml` file in the folder that no entry names. It never changes an entry that exists. It leaves `code` empty when it cannot make one. It stops when a file has no row in `bibles/languages.json`. It also stops when it cannot read the name or the header of a file.
 
 `check` reads only the repo. It checks the index and the codes. It fails when an entry has no zip or a zip has no entry.
 
-`build` converts every entry that has no zip or no `coverage`. A failed build can leave a zip with no `coverage`. The next build converts it again. It writes the zip into `bibles` and sets `coverage` in the index. It leaves every other entry alone. `--all` converts every entry again. It stops before it writes anything when a code is empty or a source file is missing.
+`build` converts every entry that has no zip or no `coverage`. A failed build can leave a zip with no `coverage`. The next build converts it again. It writes the zip into `bibles` and sets `coverage` in the index. It leaves every other entry alone. `--all` converts every entry again. It stops before it writes anything when a code is empty, a code is used by more than one entry or a source file is missing.
 
 The unit tests:
 
@@ -90,7 +90,9 @@ A pull request or a push to `main` that changes `bibles`, `tools` or the workflo
 ### Add a Bible
 
 1. Put its XML file in the Beblia format in any folder.
-2. Run `discover` on that folder.
+2. Run `discover` on that folder. When it stops on a file with no row, add a row for its prefix to `bibles/languages.json` and run it again.
 3. Fill the new `code` and `abbreviation` by hand if they are empty.
 4. Run `build` on that folder and then `check`.
-5. Push to `main`.
+5. Open a pull request. Merge it only when Check Bibles passes. A push to `main` is the publish. The local `check` does not load a zip, but Check Bibles does.
+
+To change a Bible that is already listed, delete its zip. Then run `build` with a folder that holds its XML file.

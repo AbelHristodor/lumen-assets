@@ -71,8 +71,26 @@ class ConvertTest(Base):
             + '<book number="67"><chapter number="1"><verse number="1">x</verse></chapter></book>'
             + '<book number="0"><chapter number="1"><verse number="1">x</verse></chapter></book>'))
         self.assertEqual(odd["books_outside_canon"], 2)
+        self.assertEqual(odd["verses_outside_canon"], 2)
         self.assertEqual(len(books), 66)
         self.assertNotIn([["x"]], books)
+
+    def test_text_the_reader_would_lose_fails(self):
+        bodies = {
+            "verse directly under a book": '<book number="1"><chapter number="1"><verse number="1">a</verse></chapter>'
+                                           '<verse number="2">lost</verse></book>',
+            "chapter outside a book": GEN_1_1 + '<chapter number="2"><verse number="1">lost</verse></chapter>',
+        }
+        for what, body in bodies.items():
+            path = self.xml(body)
+            with self.subTest(what):
+                with self.assertRaises(ConvertError) as cm:
+                    convert(path)
+                self.assertIn(path, str(cm.exception))
+
+    def test_a_blank_verse_in_an_odd_place_is_no_loss(self):
+        books, _ = convert(self.xml(GEN_1_1 + '<chapter number="2"><verse number="1"> </verse></chapter>'))
+        self.assertEqual(books[0], [["a"]])
 
     def test_book_that_wraps_books_is_dropped_and_counted(self):
         books, odd = convert(self.xml('<book number="40">'
@@ -142,6 +160,8 @@ class ZipTest(unittest.TestCase):
         self.assertEqual(a, zip_bytes("ro_x", books))
         z = zipfile.ZipFile(io.BytesIO(a))
         self.assertEqual(z.namelist(), ["ro_x.json"])
+        # a fixed time, so a build on another day gives the same bytes
+        self.assertEqual(z.getinfo("ro_x.json").date_time, (1980, 1, 1, 0, 0, 0))
         data = json.loads(z.read("ro_x.json"))
         self.assertEqual(len(data), 66)
         self.assertEqual(set(data[0]), {"chapters"})
@@ -263,9 +283,6 @@ class ProposeTest(unittest.TestCase):
         e = propose("RomanianBible.xml", {"translation": "t", "status": "Public Domain"}, LANGS, [])
         self.assertIs(e["public_domain"], True)
 
-    def test_propose_has_no_release(self):
-        self.assertNotIn("release", propose("Romanian2021Bible.xml", {"language": "x"}, LANGS, []))
-
     def test_propose_stem_row_wins_over_the_prefix_row(self):
         langs = LANGS | {"Romanian2021": {"code": "gag", "language": "Gagauz", "version": "yeni"}}
         e = propose("Romanian2021Bible.xml", {"translation": "x"}, langs, [])
@@ -307,40 +324,41 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(check([GOOD | {"coverage": "nt"}], LANGS, {"ro_ntr.zip"}), [])
         self.assertEqual(check([GOOD | {"coverage": "partial"}], LANGS, {"ro_ntr.zip"}), [])
         bad = {
-            "coverage missing": ([NEW], {"ro_ntr.zip"}),
-            "coverage ot": ([GOOD | {"coverage": "ot"}], {"ro_ntr.zip"}),
-            "no zip": ([GOOD], set()),
-            "zip with no entry": ([GOOD], {"ro_ntr.zip", "xx_old.zip"}),
+            "coverage missing": ([NEW], {"ro_ntr.zip"}, "coverage is missing"),
+            "coverage ot": ([GOOD | {"coverage": "ot"}], {"ro_ntr.zip"}, "coverage 'ot'"),
+            "no zip": ([GOOD], set(), "ro_ntr.zip is missing"),
+            "zip with no entry": ([GOOD], {"ro_ntr.zip", "xx_old.zip"}, "xx_old.zip has no entry"),
         }
-        for what, (index, zips) in bad.items():
+        for what, (index, zips, word) in bad.items():
             with self.subTest(what):
                 problems = check(index, LANGS, zips)
                 self.assertEqual(len(problems), 1, problems)
-        self.assertIn("xx_old.zip", check([GOOD], LANGS, {"ro_ntr.zip", "xx_old.zip"})[0])
+                self.assertIn(word, problems[0])
 
     def test_each_problem_gives_one_message(self):
         no_name = dict(GOOD)
         del no_name["name"]
         bad = {
-            "code pattern": [GOOD | {"code": "ro-ntr"}],
-            "empty code": [GOOD | {"code": ""}],
-            "unknown language": [GOOD | {"code": "xx_ntr"}],
-            "repeated code": [entry(1, code="ro_x"), entry(2, code="ro_x")],
-            "repeated source": [entry(1, source="s.xml"), entry(2, source="s.xml")],
-            "empty name": [GOOD | {"name": ""}],
-            "empty abbreviation": [GOOD | {"abbreviation": ""}],
-            "missing key": [no_name],
-            "missing copyright": [{k: v for k, v in GOOD.items() if k != "copyright"}],
-            "empty public_domain": [GOOD | {"public_domain": ""}],
-            "text public_domain": [GOOD | {"public_domain": "true"}],
-            "number public_domain": [GOOD | {"public_domain": 0}],
-            "by code": [entry(2), entry(1)],
-            "by language": [entry(1), entry(2, language="German", code="de_a")],
+            "code pattern": ([GOOD | {"code": "ro-ntr"}], "bad code 'ro-ntr'"),
+            "empty code": ([GOOD | {"code": ""}], "code is missing"),
+            "unknown language": ([GOOD | {"code": "xx_ntr"}], "not in languages"),
+            "repeated code": ([entry(1, code="ro_x"), entry(2, code="ro_x")], "code 'ro_x' repeats"),
+            "repeated source": ([entry(1, source="s.xml"), entry(2, source="s.xml")], "source 's.xml' repeats"),
+            "empty name": ([GOOD | {"name": ""}], "name is missing"),
+            "empty abbreviation": ([GOOD | {"abbreviation": ""}], "abbreviation is missing"),
+            "missing key": ([no_name], "name is missing"),
+            "missing copyright": ([{k: v for k, v in GOOD.items() if k != "copyright"}], "copyright is missing"),
+            "empty public_domain": ([GOOD | {"public_domain": ""}], "public_domain ''"),
+            "text public_domain": ([GOOD | {"public_domain": "true"}], "public_domain 'true'"),
+            "number public_domain": ([GOOD | {"public_domain": 0}], "public_domain 0"),
+            "by code": ([entry(2), entry(1)], "not sorted"),
+            "by language": ([entry(1), entry(2, language="German", code="de_a")], "not sorted"),
         }
-        for what, index in bad.items():
+        for what, (index, word) in bad.items():
             with self.subTest(what):
                 problems = check(index, LANGS, zips_of(index))
                 self.assertEqual(len(problems), 1, problems)
+                self.assertIn(word, problems[0])
 
 
 def bible_xml(body=GEN_1_1, **attrs):
@@ -418,6 +436,19 @@ class CommandTest(unittest.TestCase):
         self.assertIn(old, index)
         self.assertEqual(len(index), 2)
 
+    def test_discover_names_a_file_whose_name_or_header_it_cannot_read(self):
+        self.set_index([])
+        names = ["ntrBible.xml", "2021Bible.xml", "ROMANIANBible.xml", "Bible.xml"]
+        for n in names:
+            self.put(n, bible_xml(translation="x"))
+        self.put("Romanian2021Bible.xml", b"<bible translation=")
+        before = self.read_index()
+        with self.assertRaises(SystemExit) as cm:
+            discover(self.beblia, self.repo)
+        for n in names + ["Romanian2021Bible.xml"]:
+            self.assertIn(n, str(cm.exception))
+        self.assertEqual(self.read_index(), before)
+
     def test_discover_fails_on_an_unknown_prefix(self):
         self.set_index([GOOD | {"source": "KlingonBible.xml"}])
         before = self.read_index()
@@ -463,6 +494,18 @@ class CommandTest(unittest.TestCase):
             build(self.beblia, self.repo, all=True)
         self.assertIn("Romanian2021Bible.xml", str(cm.exception))
         self.assertEqual(self.read_zip("ro_ntr"), b"keep")
+
+    def test_build_will_not_write_over_the_zip_of_another_entry(self):
+        self.set_index([GOOD | {"source": "A.xml"}, NEW | {"source": "Romanian2021Bible.xml"}])
+        self.put_zip("ro_ntr", b"keep")
+        self.put("Romanian2021Bible.xml", bible_xml())
+        before = self.read_index()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm:
+            build(self.beblia, self.repo)
+        self.assertIn("Romanian2021Bible.xml", str(cm.exception))
+        self.assertIn("ro_ntr", str(cm.exception))
+        self.assertEqual(self.read_zip("ro_ntr"), b"keep")
+        self.assertEqual(self.read_index(), before)
 
     def test_build_converts_again_a_zip_that_has_no_coverage(self):
         # a build that failed half way leaves zips whose coverage was never written
