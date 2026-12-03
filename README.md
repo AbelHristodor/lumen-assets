@@ -77,7 +77,7 @@ python3 tools/bibles.py build <xml dir>
 
 `check` reads only the repo. It checks the index and the codes. It fails when an entry has no zip or a zip has no entry.
 
-`build` converts every entry that has no zip yet. It writes the zip into `bibles` and sets `coverage` in the index. It leaves an entry that has its zip alone. `--all` converts every entry again. It stops before it writes anything when a code is empty or a source file is missing.
+`build` converts every entry that has no zip or no `coverage`. A failed build can leave a zip with no `coverage`. The next build converts it again. It writes the zip into `bibles` and sets `coverage` in the index. It leaves every other entry alone. `--all` converts every entry again. It stops before it writes anything when a code is empty or a source file is missing.
 
 The unit tests:
 
