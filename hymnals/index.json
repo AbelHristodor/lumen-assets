@@ -79,5 +79,14 @@
     "songs": 566,
     "default": true,
     "public_domain": null
+  },
+  {
+    "code": "en_sdah",
+    "name": "Seventh-day Adventist Hymnal",
+    "abbreviation": "SDAH",
+    "language": "English",
+    "songs": 695,
+    "default": true,
+    "public_domain": false
   }
 ]
