@@ -273,10 +273,12 @@ def _gh(*args):
             return r.stdout
         if "rate limit" in r.stderr.lower():
             # direct because through _gh a rate limited lookup would recurse, a failed one waits a minute
-            reset = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core.reset"],
-                                   capture_output=True, text=True).stdout
+            lookup = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core.reset"],
+                                    capture_output=True, text=True)
             try:
-                time.sleep(max(0, int(reset) - time.time()) + 5)
+                if lookup.returncode != 0:
+                    raise ValueError(lookup.stderr)
+                time.sleep(max(0, int(lookup.stdout) - time.time()) + 5)
             except ValueError:
                 time.sleep(60)
             continue

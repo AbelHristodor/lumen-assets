@@ -313,6 +313,14 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(_gh("release", "list"), "done")
         sleep.assert_called_once_with(60)
 
+    def test_gh_waits_a_minute_when_the_rate_limit_lookup_fails_with_a_number(self):
+        runs = [subprocess.CompletedProcess([], 1, "", "API rate limit exceeded"),
+                subprocess.CompletedProcess([], 1, "0", "boom"),
+                subprocess.CompletedProcess([], 0, "done", "")]
+        with mock.patch("bibles.subprocess.run", side_effect=runs), mock.patch("bibles.time.sleep") as sleep:
+            self.assertEqual(_gh("release", "list"), "done")
+        sleep.assert_called_once_with(60)
+
 
 def bible_xml(body=GEN_1_1, **attrs):
     head = "".join(f' {k}="{v}"' for k, v in attrs.items())
