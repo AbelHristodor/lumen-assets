@@ -1,14 +1,11 @@
-"""Convert Beblia Bible XML files into the JSON that Lumen loads."""
+"""Convert Bible XML files in the Beblia format into the zips that Lumen loads."""
 
 import argparse
-import hashlib
 import io
 import json
 import os
 import re
-import subprocess
 import sys
-import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
@@ -98,8 +95,9 @@ def zip_bytes(code, books):
 
 
 FIXED_CODES = {"RomanianBible.xml": "ro_vdc", "EnglishKJBible.xml": "en_kjv"}
-KEYS = ("code", "name", "abbreviation", "language", "public_domain", "copyright", "source", "release")
-RELEASE_SIZE = 900
+KEYS = ("code", "name", "abbreviation", "language", "public_domain", "copyright", "coverage", "source")
+COVERAGE = ("full", "nt", "partial")
+CODE = r"[a-z]{2,3}_[a-z0-9]+"
 
 
 def split_name(filename):
@@ -160,10 +158,6 @@ def propose(filename, attrs, languages, index):
     if "bible" in attrs and "translation" in attrs:
         parts.append(attrs["translation"])
     copyright = " ".join(parts)
-    counts = Counter(e["release"] for e in index)
-    n = 1
-    while counts[f"bibles-{n}"] >= RELEASE_SIZE:
-        n += 1
     return {
         "code": FIXED_CODES.get(filename, code),
         "name": names[0].strip().removesuffix(" - No Year") if names else "",
@@ -172,11 +166,10 @@ def propose(filename, attrs, languages, index):
         "public_domain": license_flag(copyright),
         "copyright": copyright,
         "source": filename,
-        "release": f"bibles-{n}",
     }
 
 
-def check(index, languages):
+def check(index, languages, zips):
     problems = []
     lang_codes = {row["code"] for row in languages.values()}
     for e in index:
@@ -185,8 +178,12 @@ def check(index, languages):
                 problems.append(f"{e.get('source')}: {k} is missing or empty")
             elif k == "public_domain" and not any(e[k] is v for v in (True, False, None)):
                 problems.append(f"{e.get('source')}: public_domain {e[k]!r} is not true, false or null")
+            elif k == "coverage" and e[k] not in COVERAGE:
+                problems.append(f"{e.get('source')}: coverage {e[k]!r} is not full, nt or partial")
         code = e.get("code", "")
-        if code and not re.fullmatch(r"[a-z]{2,3}_[a-z0-9]+", code):
+        if code and f"{code}.zip" not in zips:
+            problems.append(f"{e.get('source')}: bibles/{code}.zip is missing")
+        if code and not re.fullmatch(CODE, code):
             problems.append(f"{e.get('source')}: bad code {code!r}")
         elif code and code.partition("_")[0] not in lang_codes:
             problems.append(f"{e.get('source')}: language of {code!r} is not in languages")
@@ -194,9 +191,8 @@ def check(index, languages):
         for value, n in Counter(e.get(k) for e in index if e.get(k)).items():
             if n > 1:
                 problems.append(f"{k} {value!r} repeats")
-    for release, n in Counter(e.get("release") for e in index).items():
-        if n > RELEASE_SIZE:
-            problems.append(f"release {release} has {n} entries, more than {RELEASE_SIZE}")
+    for name in sorted(zips - {f"{e.get('code')}.zip" for e in index}):
+        problems.append(f"bibles/{name} has no entry")
     order = [(e.get("language", ""), e.get("code", "")) for e in index]
     if order != sorted(order):
         problems.append("index is not sorted by language and code")
@@ -204,7 +200,6 @@ def check(index, languages):
 
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASE_URL = "https://github.com/AbelHristodor/lumen-assets/releases/download"
 
 
 def _load(repo_dir):
@@ -221,142 +216,78 @@ def _dump(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
-def discover(beblia_dir, repo_dir):
-    index, languages, index_path = _load(repo_dir)
-    files = sorted(n for n in os.listdir(beblia_dir)
-                   if n.endswith("Bible.xml") and os.path.isfile(os.path.join(beblia_dir, n)))
-    known = {e["source"] for e in index}
-    gone = [f"source file is gone: {s}" for s in sorted(known - set(files))]
-    new = [n for n in files if n not in known]
-    unknown = [f"no row in languages.json: {n}" for n in files if not {"".join(split_name(n)), split_name(n)[0]} & languages.keys()]
-    if gone or unknown:
-        raise SystemExit("\n".join(gone + unknown))
-    for n in new:
-        index.append(propose(n, read_header(os.path.join(beblia_dir, n)), languages, index))
+def _write_index(index, index_path):
     index.sort(key=lambda e: (e["language"], e["code"], e["source"]))
     with open(index_path, "w", encoding="utf-8") as f:
         f.write(_dump(index))
+
+
+def discover(xml_dir, repo_dir):
+    index, languages, index_path = _load(repo_dir)
+    files = sorted(n for n in os.listdir(xml_dir)
+                   if n.endswith("Bible.xml") and os.path.isfile(os.path.join(xml_dir, n)))
+    known = {e["source"] for e in index}
+    new = [n for n in files if n not in known]
+    unknown = [f"no row in languages.json: {n}" for n in files if not {"".join(split_name(n)), split_name(n)[0]} & languages.keys()]
+    if unknown:
+        raise SystemExit("\n".join(unknown))
+    for n in new:
+        index.append(propose(n, read_header(os.path.join(xml_dir, n)), languages, index))
+    _write_index(index, index_path)
     return len(new)
 
 
-def build(beblia_dir, out_dir, repo_dir, base_url):
-    index, languages, _ = _load(repo_dir)
-    problems = check(index, languages)
+def build(xml_dir, repo_dir, all=False):
+    index, _, index_path = _load(repo_dir)
+    bibles = os.path.join(repo_dir, "bibles")
+    # a zip without coverage was cut off by a failed build
+    todo = [e for e in index if all or "coverage" not in e
+            or not os.path.exists(os.path.join(bibles, f"{e['code']}.zip"))]
+    problems = [f"{e['source']}: bad code {e['code']!r}" for e in todo if not re.fullmatch(CODE, e["code"])]
+    problems += [f"{e['source']}: source file is missing" for e in todo
+                 if not os.path.isfile(os.path.join(xml_dir, e["source"]))]
     if problems:
         raise SystemExit("\n".join(problems))
-    public = []
     odd = Counter()
-    for i, e in enumerate(index, 1):
+    for i, e in enumerate(todo, 1):
         try:
-            books, file_odd = convert(os.path.join(beblia_dir, e["source"]))
-            os.makedirs(os.path.join(out_dir, e["release"]), exist_ok=True)
-            with open(os.path.join(out_dir, e["release"], f"{e['code']}.zip"), "wb") as f:
+            books, file_odd = convert(os.path.join(xml_dir, e["source"]))
+            with open(os.path.join(bibles, f"{e['code']}.zip"), "wb") as f:
                 f.write(zip_bytes(e["code"], books))
         except Exception:
             print(f"failed: {e['source']}", file=sys.stderr)
             raise
         odd.update(file_odd)
-        public.append({k: v for k, v in e.items() if k not in ("source", "release")}
-                      | {"url": f"{base_url}/{e['release']}/{e['code']}.zip", "coverage": coverage(books)})
+        e["coverage"] = coverage(books)
+        e["source"] = e.pop("source")  # source stays the last key
         if i % 50 == 0:
-            print(f"{i} of {len(index)} files")
+            print(f"{i} of {len(todo)} files")
     for k, n in odd.items():
         print(f"{k}: {n}")
-    with open(os.path.join(out_dir, "bibles.json"), "w", encoding="utf-8") as f:
-        f.write(_dump(public))
-
-
-def plan_publish(local, remote):
-    return (sorted(n for n, d in local.items() if remote.get(n) != d),
-            sorted(n for n in remote if n not in local))
-
-
-def wanted_files(index):
-    wanted = {}
-    for e in index:
-        wanted.setdefault(e["release"], []).append(f"{e['code']}.zip")
-    return {r: sorted(names) for r, names in wanted.items()}
-
-
-def _gh(*args):
-    tries = 0
-    while True:
-        r = subprocess.run(["gh", *args], capture_output=True, text=True)
-        if r.returncode == 0:
-            return r.stdout
-        if "rate limit" in r.stderr.lower():
-            # direct because through _gh a rate limited lookup would recurse, a failed one waits a minute
-            lookup = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core.reset"],
-                                    capture_output=True, text=True)
-            try:
-                if lookup.returncode != 0:
-                    raise ValueError(lookup.stderr)
-                time.sleep(max(0, int(lookup.stdout) - time.time()) + 5)
-            except ValueError:
-                time.sleep(60)
-            continue
-        tries += 1
-        if tries == 3:
-            raise RuntimeError(f"gh {' '.join(args)}: {r.stderr.strip()}")
-
-
-def _sha256(path):
-    with open(path, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
-
-
-def publish(out_dir, repo_dir):
-    wanted = wanted_files(_load(repo_dir)[0])
-    missing = [os.path.join(out_dir, r, n) for r, names in wanted.items() for n in names
-               if not os.path.isfile(os.path.join(out_dir, r, n))]
-    if missing:
-        raise SystemExit("missing from the build:\n" + "\n".join(missing))
-    tags = set(_gh("release", "list", "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName").split())
-    for tag in sorted(set(wanted) | {t for t in tags if re.fullmatch(r"bibles-[0-9]+", t)}):
-        folder = os.path.join(out_dir, tag)
-        if tag not in tags:
-            _gh("release", "create", tag, "--title", f"Bibles {tag.removeprefix('bibles-')}",
-                "--notes", "Lumen downloads its Bibles from here.")
-        rid = _gh("release", "view", tag, "--json", "databaseId", "--jq", ".databaseId").strip()
-        remote = {}
-        for line in _gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/releases/{rid}/assets",
-                        "--jq", '.[] | [.name, .digest // ""] | @tsv').splitlines():
-            name, _, digest = line.partition("\t")
-            remote[name] = digest.removeprefix("sha256:")
-        local = {n: _sha256(os.path.join(folder, n)) for n in wanted.get(tag, [])}
-        up, gone = plan_publish(local, remote)
-        print(f"{tag}: {len(up)} to upload, {len(gone)} to delete")
-        for i in range(0, len(up), 20):
-            _gh("release", "upload", tag, *(os.path.join(folder, n) for n in up[i:i + 20]), "--clobber")
-        for n in gone:
-            _gh("release", "delete-asset", tag, n, "--yes")
-    _gh("release", "upload", "catalog", os.path.join(out_dir, "bibles.json"), "--clobber")
+    _write_index(index, index_path)
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("discover").add_argument("beblia")
+    sub.add_parser("discover").add_argument("xml_dir")
     sub.add_parser("check")
     b = sub.add_parser("build")
-    b.add_argument("beblia")
-    b.add_argument("out")
-    b.add_argument("--base-url", default=BASE_URL)
-    sub.add_parser("publish").add_argument("out")
+    b.add_argument("xml_dir")
+    b.add_argument("--all", action="store_true", help="convert every entry again")
     a = p.parse_args(argv)
     if a.cmd == "discover":
-        print(f"added {discover(a.beblia, REPO)} entries")
+        print(f"added {discover(a.xml_dir, REPO)} entries")
     elif a.cmd == "check":
         index, languages, _ = _load(REPO)
-        problems = check(index, languages)
+        zips = {n for n in os.listdir(os.path.join(REPO, "bibles")) if n.endswith(".zip")}
+        problems = check(index, languages, zips)
         for line in problems:
             print(line)
         if problems:
             sys.exit(1)
-    elif a.cmd == "build":
-        build(a.beblia, a.out, REPO, a.base_url)
     else:
-        publish(a.out, REPO)
+        build(a.xml_dir, REPO, a.all)
 
 
 if __name__ == "__main__":

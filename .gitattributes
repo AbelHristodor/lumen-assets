@@ -1,3 +1,4 @@
 hymnals/** text eol=lf
-bibles/** text eol=lf
+bibles/*.json text eol=lf
 tools/** text eol=lf
+*.zip binary

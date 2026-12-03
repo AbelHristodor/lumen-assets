@@ -2,15 +2,12 @@ import contextlib
 import io
 import json
 import os
-import subprocess
 import tempfile
 import unittest
 import zipfile
-from unittest import mock
 
-from bibles import (ConvertError, _gh, build, check, convert, coverage, discover, license_flag,
-                    plan_publish, propose, read_header, short_name, split_name, wanted_files,
-                    zip_bytes)
+from bibles import (ConvertError, build, check, convert, coverage, discover, license_flag, propose,
+                    read_header, short_name, split_name, zip_bytes)
 
 GEN_1_1 = '<book number="1"><chapter number="1"><verse number="1">a</verse></chapter></book>'
 
@@ -200,12 +197,12 @@ class ProposeTest(unittest.TestCase):
                      "status": "Copyright © 2021 Biblica, Inc.",
                      "link": "https://www.bible.com/bible/126/GEN.19.NTR"}, LANGS, [])
         self.assertEqual(set(e), {"code", "name", "abbreviation", "language", "public_domain",
-                                  "copyright", "source", "release"})
+                                  "copyright", "source"})
         self.assertEqual((e["code"], e["abbreviation"], e["language"]), ("ro_ntr", "NTR", "Romanian"))
         self.assertEqual(e["name"], "Romanian 2021 (Noua Traducere Românească)")
         self.assertEqual(e["copyright"], "Copyright © 2021 Biblica, Inc.")
         self.assertEqual(e["public_domain"], False)
-        self.assertEqual((e["source"], e["release"]), ("Romanian2021Bible.xml", "bibles-1"))
+        self.assertEqual(e["source"], "Romanian2021Bible.xml")
 
     def test_propose_short_name_code_drops_non_ascii_letters_and_digits(self):
         e = propose("Romanian2021Bible.xml", {"language": "x", "link": "https://www.bible.com/bible/1/GEN.1.NTR-ă2"}, LANGS, [])
@@ -234,10 +231,10 @@ class ProposeTest(unittest.TestCase):
         self.assertEqual((e["code"], e["abbreviation"]), ("de_luther1912", "ЛЮ"))
 
     def test_propose_on_a_taken_code_appends_the_qualifier_then_gives_up(self):
-        taken = [{"code": "ro_ntr", "release": "bibles-1"}]
+        taken = [{"code": "ro_ntr"}]
         attrs = {"language": "x", "link": "https://www.bible.com/bible/1/GEN.1.NTR"}
         self.assertEqual(propose("Romanian2016Bible.xml", attrs, LANGS, taken)["code"], "ro_ntr2016")
-        taken.append({"code": "ro_ntr2016", "release": "bibles-1"})
+        taken.append({"code": "ro_ntr2016"})
         self.assertEqual(propose("Romanian2016Bible.xml", attrs, LANGS, taken)["code"], "")
 
     def test_propose_fixed_codes(self):
@@ -266,11 +263,8 @@ class ProposeTest(unittest.TestCase):
         e = propose("RomanianBible.xml", {"translation": "t", "status": "Public Domain"}, LANGS, [])
         self.assertIs(e["public_domain"], True)
 
-    def test_propose_fills_a_release_to_900_then_opens_the_next(self):
-        full = [{"code": f"ro_a{i}", "release": "bibles-1"} for i in range(899)]
-        self.assertEqual(propose("Romanian2021Bible.xml", {"language": "x"}, LANGS, full)["release"], "bibles-1")
-        full.append({"code": "ro_a899", "release": "bibles-1"})
-        self.assertEqual(propose("Romanian2021Bible.xml", {"language": "x"}, LANGS, full)["release"], "bibles-2")
+    def test_propose_has_no_release(self):
+        self.assertNotIn("release", propose("Romanian2021Bible.xml", {"language": "x"}, LANGS, []))
 
     def test_propose_stem_row_wins_over_the_prefix_row(self):
         langs = LANGS | {"Romanian2021": {"code": "gag", "language": "Gagauz", "version": "yeni"}}
@@ -288,20 +282,41 @@ class ProposeTest(unittest.TestCase):
 
 
 GOOD = {"code": "ro_ntr", "name": "n", "abbreviation": "NTR", "language": "Romanian",
-        "public_domain": None, "copyright": "", "source": "a.xml", "release": "bibles-1"}
+        "public_domain": None, "copyright": "", "coverage": "full", "source": "a.xml"}
+# an entry that has no zip yet
+NEW = {k: v for k, v in GOOD.items() if k != "coverage"}
 
 
 def entry(n, **kw):
     return GOOD | {"code": f"ro_a{n:04}", "source": f"{n}.xml"} | kw
 
 
+def zips_of(index):
+    return {f"{e['code']}.zip" for e in index if e.get("code")}
+
+
 class CheckTest(unittest.TestCase):
     def test_good_index_passes(self):
-        self.assertEqual(check([GOOD], LANGS), [])
-        self.assertEqual(check([GOOD | {"public_domain": True}], LANGS), [])
-        self.assertEqual(check([GOOD | {"public_domain": False}], LANGS), [])
-        self.assertEqual(check([entry(i) for i in range(900)] + [entry(900, release="bibles-2")], LANGS), [])
-        self.assertEqual(check([entry(1, language="German", code="de_a"), entry(2)], LANGS), [])
+        self.assertEqual(check([GOOD], LANGS, {"ro_ntr.zip"}), [])
+        self.assertEqual(check([GOOD | {"public_domain": True}], LANGS, {"ro_ntr.zip"}), [])
+        self.assertEqual(check([GOOD | {"public_domain": False}], LANGS, {"ro_ntr.zip"}), [])
+        index = [entry(1, language="German", code="de_a"), entry(2)]
+        self.assertEqual(check(index, LANGS, zips_of(index)), [])
+
+    def test_check_files_and_coverage(self):
+        self.assertEqual(check([GOOD | {"coverage": "nt"}], LANGS, {"ro_ntr.zip"}), [])
+        self.assertEqual(check([GOOD | {"coverage": "partial"}], LANGS, {"ro_ntr.zip"}), [])
+        bad = {
+            "coverage missing": ([NEW], {"ro_ntr.zip"}),
+            "coverage ot": ([GOOD | {"coverage": "ot"}], {"ro_ntr.zip"}),
+            "no zip": ([GOOD], set()),
+            "zip with no entry": ([GOOD], {"ro_ntr.zip", "xx_old.zip"}),
+        }
+        for what, (index, zips) in bad.items():
+            with self.subTest(what):
+                problems = check(index, LANGS, zips)
+                self.assertEqual(len(problems), 1, problems)
+        self.assertIn("xx_old.zip", check([GOOD], LANGS, {"ro_ntr.zip", "xx_old.zip"})[0])
 
     def test_each_problem_gives_one_message(self):
         no_name = dict(GOOD)
@@ -319,40 +334,13 @@ class CheckTest(unittest.TestCase):
             "empty public_domain": [GOOD | {"public_domain": ""}],
             "text public_domain": [GOOD | {"public_domain": "true"}],
             "number public_domain": [GOOD | {"public_domain": 0}],
-            "full release": [entry(i) for i in range(901)],
             "by code": [entry(2), entry(1)],
             "by language": [entry(1), entry(2, language="German", code="de_a")],
         }
         for what, index in bad.items():
             with self.subTest(what):
-                self.assertEqual(len(check(index, LANGS)), 1, check(index, LANGS))
-
-
-class PublishTest(unittest.TestCase):
-    def test_plan_publish(self):
-        up, gone = plan_publish({"a.zip": "1", "b.zip": "2", "c.zip": "3"},
-                                {"a.zip": "1", "b.zip": "9", "old.zip": "4"})
-        self.assertEqual((up, gone), (["b.zip", "c.zip"], ["old.zip"]))
-
-    def test_wanted_files(self):
-        index = [entry(1, code="ro_b"), entry(2, code="ro_a"), entry(3, code="ro_c", release="bibles-2")]
-        self.assertEqual(wanted_files(index), {"bibles-1": ["ro_a.zip", "ro_b.zip"], "bibles-2": ["ro_c.zip"]})
-
-    def test_gh_waits_a_minute_when_the_rate_limit_lookup_fails(self):
-        runs = [subprocess.CompletedProcess([], 1, "", "API rate limit exceeded"),
-                subprocess.CompletedProcess([], 1, "", "boom"),
-                subprocess.CompletedProcess([], 0, "done", "")]
-        with mock.patch("bibles.subprocess.run", side_effect=runs), mock.patch("bibles.time.sleep") as sleep:
-            self.assertEqual(_gh("release", "list"), "done")
-        sleep.assert_called_once_with(60)
-
-    def test_gh_waits_a_minute_when_the_rate_limit_lookup_fails_with_a_number(self):
-        runs = [subprocess.CompletedProcess([], 1, "", "API rate limit exceeded"),
-                subprocess.CompletedProcess([], 1, "0", "boom"),
-                subprocess.CompletedProcess([], 0, "done", "")]
-        with mock.patch("bibles.subprocess.run", side_effect=runs), mock.patch("bibles.time.sleep") as sleep:
-            self.assertEqual(_gh("release", "list"), "done")
-        sleep.assert_called_once_with(60)
+                problems = check(index, LANGS, zips_of(index))
+                self.assertEqual(len(problems), 1, problems)
 
 
 def bible_xml(body=GEN_1_1, **attrs):
@@ -366,7 +354,6 @@ class CommandTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = os.path.join(tmp.name, "repo")
         self.beblia = os.path.join(tmp.name, "beblia")
-        self.out = os.path.join(tmp.name, "out")
         os.makedirs(os.path.join(self.repo, "bibles"))
         os.makedirs(self.beblia)
         self.index_path = os.path.join(self.repo, "bibles", "index.json")
@@ -383,6 +370,17 @@ class CommandTest(unittest.TestCase):
 
     def read_index(self):
         with open(self.index_path, encoding="utf-8") as f:
+            return f.read()
+
+    def zip_path(self, code):
+        return os.path.join(self.repo, "bibles", f"{code}.zip")
+
+    def put_zip(self, code, data):
+        with open(self.zip_path(code), "wb") as f:
+            f.write(data)
+
+    def read_zip(self, code):
+        with open(self.zip_path(code), "rb") as f:
             return f.read()
 
     def test_discover_adds_only_new_files_and_keeps_entries(self):
@@ -411,14 +409,16 @@ class CommandTest(unittest.TestCase):
         self.assertEqual([e["code"] for e in index], ["", "", ""])
         self.assertEqual([e["source"] for e in index], ["AmharicABible.xml", "AmharicBible.xml", "AmharicZBible.xml"])
 
-    def test_discover_fails_on_a_missing_source_and_on_an_unknown_prefix(self):
-        self.set_index([GOOD | {"source": "GoneBible.xml"}, entry(1, source="LostBible.xml")])
-        before = self.read_index()
-        with self.assertRaises(SystemExit) as cm:
-            discover(self.beblia, self.repo)
-        self.assertIn("GoneBible.xml", str(cm.exception))
-        self.assertIn("LostBible.xml", str(cm.exception))
-        self.assertEqual(self.read_index(), before)
+    def test_discover_accepts_an_entry_whose_source_is_not_in_the_folder(self):
+        old = GOOD | {"source": "A.xml"}
+        self.set_index([old])
+        self.put("RomanianBible.xml", bible_xml(translation="x"))
+        self.assertEqual(discover(self.beblia, self.repo), 1)
+        index = json.loads(self.read_index())
+        self.assertIn(old, index)
+        self.assertEqual(len(index), 2)
+
+    def test_discover_fails_on_an_unknown_prefix(self):
         self.set_index([GOOD | {"source": "KlingonBible.xml"}])
         before = self.read_index()
         self.put("RomanianBible.xml", bible_xml(translation="x"))
@@ -437,52 +437,80 @@ class CommandTest(unittest.TestCase):
         self.assertIn("VulcanBible.xml", str(cm.exception))
         self.assertNotIn("Klingon2020Bible.xml", str(cm.exception))
 
-    def test_build_writes_zips_and_the_public_index(self):
-        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+    def test_build_writes_the_zip_into_bibles_and_sets_coverage(self):
+        self.set_index([NEW | {"source": "Romanian2021Bible.xml"}])
         outside = '<book number="67"><chapter number="1"><verse number="1">x</verse></chapter></book>'
         self.put("Romanian2021Bible.xml", bible_xml(GEN_1_1 + outside))
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+            build(self.beblia, self.repo)
         self.assertIn("books_outside_canon: 1", stdout.getvalue())
-        with zipfile.ZipFile(os.path.join(self.out, "bibles-1", "ro_ntr.zip")) as z:
+        with zipfile.ZipFile(self.zip_path("ro_ntr")) as z:
             self.assertEqual(z.namelist(), ["ro_ntr.json"])
-        with open(os.path.join(self.out, "bibles.json"), encoding="utf-8") as f:
-            public = json.load(f)
-        self.assertEqual(len(public), 1)
-        self.assertEqual(public[0]["url"], "http://h/x/bibles-1/ro_ntr.zip")
-        self.assertEqual(public[0]["coverage"], "partial")
-        self.assertNotIn("source", public[0])
-        self.assertNotIn("release", public[0])
-        self.assertEqual(public[0]["code"], "ro_ntr")
+        index = json.loads(self.read_index())
+        self.assertEqual(index[0]["coverage"], "partial")
+        self.assertEqual(check(index, LANGS, {"ro_ntr.zip"}), [])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.repo, "bibles"))),
+                         ["index.json", "languages.json", "ro_ntr.zip"])
+        self.assertEqual(os.listdir(self.beblia), ["Romanian2021Bible.xml"])
+
+    def test_build_leaves_an_entry_that_has_its_zip(self):
+        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+        self.put_zip("ro_ntr", b"keep")
+        build(self.beblia, self.repo)
+        self.assertEqual(self.read_zip("ro_ntr"), b"keep")
+        with self.assertRaises(SystemExit) as cm:
+            build(self.beblia, self.repo, all=True)
+        self.assertIn("Romanian2021Bible.xml", str(cm.exception))
+        self.assertEqual(self.read_zip("ro_ntr"), b"keep")
+
+    def test_build_converts_again_a_zip_that_has_no_coverage(self):
+        # a build that failed half way leaves zips whose coverage was never written
+        self.set_index([NEW | {"source": "Romanian2021Bible.xml"}])
+        self.put("Romanian2021Bible.xml", bible_xml())
+        self.put_zip("ro_ntr", b"half")
+        with contextlib.redirect_stdout(io.StringIO()):
+            build(self.beblia, self.repo)
+        self.assertEqual(self.read_zip("ro_ntr"), zip_bytes("ro_ntr", convert(os.path.join(self.beblia, "Romanian2021Bible.xml"))[0]))
+        self.assertEqual(json.loads(self.read_index())[0]["coverage"], "partial")
+
+    def test_build_fails_before_it_writes_anything(self):
+        self.put("Romanian2021Bible.xml", bible_xml())
+        cases = {
+            "missing source": [NEW | {"code": "ro_a", "source": "Romanian2021Bible.xml"},
+                               NEW | {"code": "ro_b", "source": "GoneBible.xml"}],
+            "empty code": [NEW | {"code": "ro_a", "source": "Romanian2021Bible.xml"},
+                           NEW | {"code": "", "source": "Romanian2021Bible.xml"}],
+        }
+        for what, index in cases.items():
+            with self.subTest(what):
+                self.set_index(index)
+                before = self.read_index()
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+                    build(self.beblia, self.repo)
+                self.assertFalse(os.path.exists(self.zip_path("ro_a")))
+                self.assertEqual(self.read_index(), before)
 
     def test_build_names_a_bad_file_and_fails(self):
-        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+        self.set_index([NEW | {"source": "Romanian2021Bible.xml"}])
+        before = self.read_index()
         self.put("Romanian2021Bible.xml", b"<bible><book number=")
         stderr = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr), \
                 self.assertRaises(ConvertError):
-            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+            build(self.beblia, self.repo)
         self.assertIn("Romanian2021Bible.xml", stderr.getvalue())
-        self.assertFalse(os.path.exists(os.path.join(self.out, "bibles.json")))
+        self.assertEqual(self.read_index(), before)
 
     def test_build_names_a_file_it_cannot_write(self):
-        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+        self.set_index([NEW | {"source": "Romanian2021Bible.xml"}])
         self.put("Romanian2021Bible.xml", bible_xml())
-        os.makedirs(self.out)
-        open(os.path.join(self.out, "bibles-1"), "w").close()  # a file where the release folder goes
+        os.makedirs(self.zip_path("ro_ntr"))  # a folder where the zip goes
         stderr = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr), \
                 self.assertRaises(OSError):
-            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+            build(self.beblia, self.repo)
         self.assertIn("Romanian2021Bible.xml", stderr.getvalue())
-
-    def test_build_refuses_an_index_that_fails_check(self):
-        self.set_index([GOOD | {"code": "", "source": "Romanian2021Bible.xml"}])
-        self.put("Romanian2021Bible.xml", bible_xml())
-        with self.assertRaises(SystemExit):
-            build(self.beblia, self.out, self.repo, base_url="http://h/x")
-        self.assertFalse(os.path.exists(self.out))
 
 
 if __name__ == "__main__":

@@ -22,7 +22,10 @@ jobs:
     name: Check and publish
     runs-on: ubuntu-latest
     steps:
+      # Only the hymnals and the root files, so the Bibles are not downloaded.
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: hymnals
 
       # The check is Lumen's own test, so it reads songs the way the app does.
       - name: Check out Lumen
