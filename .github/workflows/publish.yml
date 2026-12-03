@@ -1,10 +1,14 @@
 name: Publish catalog
 
-# Every push to main checks the catalog and replaces the files of the release
-# named catalog. Lumen reads hymnals.json and one zip per hymnal from there.
+# A push to main that changes the hymnals checks the catalog and replaces the
+# hymnal files of the release named catalog. Lumen reads hymnals.json and one
+# zip per hymnal from there.
 on:
   push:
     branches: [main]
+    paths:
+      - 'hymnals/**'
+      - '.github/workflows/publish.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,75 @@
+name: Publish Bibles
+
+# A push that changes the Bibles builds one zip per Bible from the pinned
+# Beblia commit. The zips go to the releases bibles-1, bibles-2 and so on.
+# bibles.json goes to the release named catalog.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'bibles/**'
+      - 'tools/**'
+      - '.github/workflows/bibles.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bibles
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Beblia at the pin
+        run: |
+          mkdir beblia
+          cd beblia
+          git init -q
+          git remote add origin https://github.com/Beblia/Holy-Bible-XML-Format
+          git fetch --depth 1 origin "$(cat ../bibles/beblia.pin)"
+          git checkout -q FETCH_HEAD
+
+      - name: Run the unit tests
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+
+      # Fails when the pin moved but the index was not updated with it.
+      - name: Check the index lists every Beblia file
+        run: |
+          python3 tools/bibles.py discover beblia
+          git diff --exit-code bibles/index.json
+
+      - name: Build the zips and bibles.json
+        run: python3 tools/bibles.py build beblia out
+
+      # The check is Lumen's own test, so it reads Bibles the way the app does.
+      - name: Check out Lumen
+        uses: actions/checkout@v4
+        with:
+          repository: AbelHristodor/lumen
+          path: lumen
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lumen
+
+      - name: Check the Bibles
+        working-directory: lumen
+        env:
+          LUMEN_ASSETS: ${{ github.workspace }}
+          LUMEN_BIBLES: ${{ github.workspace }}/out
+        run: cargo test -p sda-core --test bible_catalog_test
+
+      # Only new or changed files are uploaded. Files the index no longer
+      # lists are deleted.
+      - name: Publish the Bibles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/bibles.py publish out
