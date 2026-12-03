@@ -11,7 +11,7 @@ A code uses only letters, digits and `_`. The part before `_` is the language, a
 
 ## Publishing
 
-A push to `main` that changes `hymnals` runs the Publish catalog workflow. It checks the catalog with Lumen's own test. Then it replaces the files of the release named `catalog` with `hymnals.json` and one `<code>.zip` per hymnal.
+A push to `main` that changes `hymnals` runs the Publish catalog workflow. It checks the catalog with Lumen's own test. Then it uploads `hymnals.json` and one `<code>.zip` per hymnal to the release named `catalog`. These overwrite the hymnal files of the same name. It leaves every other file of the release alone. So `bibles.json` stays.
 
 Lumen reads from `https://github.com/AbelHristodor/lumen-assets/releases/download/catalog`. It checks that address at every start and downloads a hymnal again when its file changed. There are no versions. The newest push is what every app gets.
 

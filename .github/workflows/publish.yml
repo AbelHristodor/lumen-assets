@@ -55,11 +55,11 @@ jobs:
 
       # Every file is uploaded again, so every app downloads its hymnals once
       # more after a push. The whole catalog is about one megabyte.
-      - name: Replace the files of the catalog release
+      - name: Replace the hymnal files of the catalog release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view catalog > /dev/null 2>&1 || gh release create catalog \
             --title "Hymnal catalog" \
-            --notes "Lumen downloads its hymnals from here. The files are replaced on every push to main."
+            --notes "Lumen downloads its hymnals from here. The hymnal files are replaced on every push to main that changes the hymnals."
           gh release upload catalog dist/* --clobber
