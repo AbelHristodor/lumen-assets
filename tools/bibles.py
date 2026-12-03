@@ -31,7 +31,11 @@ def convert(path):
     books = [[] for _ in range(66)]
     odd = {"books_outside_canon": 0}
     seen_books = set()
-    for book in ET.parse(path).getroot().iter("book"):
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as e:
+        raise ConvertError(f"{path}: {e}") from e
+    for book in root.iter("book"):
         b = _number(book, seen_books, path, low=0)
         chapters = []
         seen_chapters = set()

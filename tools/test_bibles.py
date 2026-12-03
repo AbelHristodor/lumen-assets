@@ -88,6 +88,12 @@ class ConvertTest(Base):
                 convert(path)
             self.assertIn(path, str(cm.exception))
 
+    def test_malformed_xml_fails(self):
+        path = self.write(b"<bible><book number=")
+        with self.assertRaises(ConvertError) as cm:
+            convert(path)
+        self.assertIn(path, str(cm.exception))
+
     def test_file_with_no_text_fails(self):
         path = self.xml('<book number="1"><chapter number="1"><verse number="1"> </verse></chapter></book>')
         with self.assertRaises(ConvertError) as cm:
