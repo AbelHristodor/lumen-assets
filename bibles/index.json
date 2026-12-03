@@ -2484,7 +2484,7 @@
     "name": "English Amplified - Copyright © 2015 by The Lockman Foundation, La Habra, CA 90631. All rights reserved.",
     "abbreviation": "AMP",
     "language": "English",
-    "public_domain": null,
+    "public_domain": false,
     "copyright": "",
     "coverage": "full",
     "source": "EnglishAmplifiedBible.xml"
@@ -2534,7 +2534,7 @@
     "name": "English Darby 1890 : Public Domain",
     "abbreviation": "DARBY",
     "language": "English",
-    "public_domain": null,
+    "public_domain": true,
     "copyright": "",
     "coverage": "full",
     "source": "EnglishDarbyBible.xml"
@@ -2564,7 +2564,7 @@
     "name": "English ESV 2016 == The Holy Bible, English Standard Version. ESV® Text Edition: 2016. Copyright © 2001 by Crossway Bibles",
     "abbreviation": "ESV",
     "language": "English",
-    "public_domain": null,
+    "public_domain": false,
     "copyright": "",
     "coverage": "full",
     "source": "EnglishESVBible.xml"
@@ -2674,7 +2674,7 @@
     "name": "English NIV",
     "abbreviation": "NIV",
     "language": "English",
-    "public_domain": null,
+    "public_domain": false,
     "copyright": "",
     "coverage": "full",
     "source": "EnglishNIVBible.xml"
@@ -2694,7 +2694,7 @@
     "name": "English NLT",
     "abbreviation": "NLT",
     "language": "English",
-    "public_domain": null,
+    "public_domain": false,
     "copyright": "",
     "coverage": "full",
     "source": "EnglishNLTBible.xml"
@@ -2764,7 +2764,7 @@
     "name": "Esperanto ESP (La Sankta Biblio 1926 (Esperanto Londona Biblio))",
     "abbreviation": "ESP",
     "language": "Esperanto",
-    "public_domain": null,
+    "public_domain": true,
     "copyright": "First published by the British and Foreign Bible Society (Brita Kaj Alilanda Biblia Societo) in 1926",
     "coverage": "full",
     "source": "EsperantoBible.xml"
@@ -7440,16 +7440,6 @@
     "source": "RomaniSERBible.xml"
   },
   {
-    "code": "ro_bdk",
-    "name": "Romanian BDK 1924 (Библия Думитру Корнилеску 1924)",
-    "abbreviation": "БДК",
-    "language": "Romanian",
-    "public_domain": false,
-    "copyright": "© Сочиетатя Библикэ Интерконфесионалэ дин Република Молдова © Societatea Biblică Interconfesională din R. Moldova",
-    "coverage": "full",
-    "source": "RomanianBDKBible.xml"
-  },
-  {
     "code": "ro_bint09",
     "name": "Romanian 2009 (Română Noul Testament Interconfesional 2009)",
     "abbreviation": "BINT09",
@@ -7568,6 +7558,16 @@
     "copyright": "© British and Foreign Bible Society (BFBS) 2018 © Societatea Biblică Interconfesională din România (SBIR) 2018",
     "coverage": "full",
     "source": "Romanian1931Bible.xml"
+  },
+  {
+    "code": "ro_bdk",
+    "name": "Romanian BDK 1924 (Библия Думитру Корнилеску 1924)",
+    "abbreviation": "БДК",
+    "language": "Romanian Cyrillic",
+    "public_domain": false,
+    "copyright": "© Сочиетатя Библикэ Интерконфесионалэ дин Република Молдова © Societatea Biblică Interconfesională din R. Moldova",
+    "coverage": "full",
+    "source": "RomanianBDKBible.xml"
   },
   {
     "code": "ru_2012",
@@ -8404,7 +8404,7 @@
     "name": "Spanish BDO 1973 (Biblia del Oso 1573)",
     "abbreviation": "BDO1573",
     "language": "Spanish",
-    "public_domain": true,
+    "public_domain": false,
     "copyright": "Biblia del Oso 1973 Public Domain. Edición Digital © Sociedades Biblicas Unidas, 2000.",
     "coverage": "partial",
     "source": "SpanishBDOBible.xml"

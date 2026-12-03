@@ -1498,6 +1498,10 @@
     "code": "ro",
     "language": "Romanian"
   },
+  "RomanianBDK": {
+    "code": "ro",
+    "language": "Romanian Cyrillic"
+  },
   "Russian": {
     "code": "ru",
     "language": "Russian"
