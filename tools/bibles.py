@@ -1,8 +1,14 @@
 """Convert Beblia Bible XML files into the JSON that Lumen loads."""
 
+import argparse
+import hashlib
 import io
 import json
+import os
 import re
+import subprocess
+import sys
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
@@ -182,3 +188,148 @@ def check(index, languages):
     if order != sorted(order):
         problems.append("index is not sorted by language and code")
     return problems
+
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_URL = "https://github.com/AbelHristodor/lumen-assets/releases/download"
+
+
+def _load(repo_dir):
+    index_path = os.path.join(repo_dir, "bibles", "index.json")
+    index = []
+    if os.path.exists(index_path):
+        with open(index_path, encoding="utf-8") as f:
+            index = json.load(f)
+    with open(os.path.join(repo_dir, "bibles", "languages.json"), encoding="utf-8") as f:
+        return index, json.load(f), index_path
+
+
+def _dump(data):
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
+def discover(beblia_dir, repo_dir):
+    index, languages, index_path = _load(repo_dir)
+    files = sorted(n for n in os.listdir(beblia_dir)
+                   if n.endswith("Bible.xml") and os.path.isfile(os.path.join(beblia_dir, n)))
+    known = {e["source"] for e in index}
+    gone = [f"source file is gone: {s}" for s in sorted(known - set(files))]
+    new = [n for n in files if n not in known]
+    unknown = [f"no row in languages.json: {n}" for n in new if split_name(n)[0] not in languages]
+    if gone or unknown:
+        raise SystemExit("\n".join(gone + unknown))
+    for n in new:
+        index.append(propose(n, read_header(os.path.join(beblia_dir, n)), languages, index))
+    index.sort(key=lambda e: (e["language"], e["code"], e["source"]))
+    with open(index_path, "w", encoding="utf-8") as f:
+        f.write(_dump(index))
+    return len(new)
+
+
+def build(beblia_dir, out_dir, repo_dir, base_url):
+    index, languages, _ = _load(repo_dir)
+    problems = check(index, languages)
+    if problems:
+        raise SystemExit("\n".join(problems))
+    public = []
+    odd = Counter()
+    for i, e in enumerate(index, 1):
+        try:
+            books, file_odd = convert(os.path.join(beblia_dir, e["source"]))
+        except Exception:
+            print(f"failed: {e['source']}", file=sys.stderr)
+            raise
+        odd.update(file_odd)
+        os.makedirs(os.path.join(out_dir, e["release"]), exist_ok=True)
+        with open(os.path.join(out_dir, e["release"], f"{e['code']}.zip"), "wb") as f:
+            f.write(zip_bytes(e["code"], books))
+        public.append({k: v for k, v in e.items() if k not in ("source", "release")}
+                      | {"url": f"{base_url}/{e['release']}/{e['code']}.zip", "coverage": coverage(books)})
+        if i % 50 == 0:
+            print(f"{i} of {len(index)} files")
+    for k, n in odd.items():
+        print(f"{k}: {n}")
+    with open(os.path.join(out_dir, "bibles.json"), "w", encoding="utf-8") as f:
+        f.write(_dump(public))
+
+
+def plan_publish(local, remote):
+    return (sorted(n for n, d in local.items() if remote.get(n) != d),
+            sorted(n for n in remote if n not in local))
+
+
+def _gh(*args):
+    tries = 0
+    while True:
+        r = subprocess.run(["gh", *args], capture_output=True, text=True)
+        if r.returncode == 0:
+            return r.stdout
+        if "rate limit" in r.stderr.lower():
+            # not through _gh, a failing reset lookup must not wait forever
+            reset = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core.reset"],
+                                   capture_output=True, text=True, check=True).stdout
+            time.sleep(max(0, int(reset) - time.time()) + 5)
+            continue
+        tries += 1
+        if tries == 3:
+            raise RuntimeError(f"gh {' '.join(args)}: {r.stderr.strip()}")
+
+
+def _sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def publish(out_dir):
+    tags = set(_gh("release", "list", "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName").split())
+    for tag in sorted(os.listdir(out_dir)):
+        folder = os.path.join(out_dir, tag)
+        if not (os.path.isdir(folder) and re.fullmatch(r"bibles-[0-9]+", tag)):
+            continue
+        if tag not in tags:
+            _gh("release", "create", tag, "--title", f"Bibles {tag.removeprefix('bibles-')}",
+                "--notes", "Lumen downloads its Bibles from here.")
+        rid = _gh("release", "view", tag, "--json", "databaseId", "--jq", ".databaseId").strip()
+        remote = {}
+        for line in _gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/releases/{rid}/assets",
+                        "--jq", '.[] | [.name, .digest // ""] | @tsv').splitlines():
+            name, _, digest = line.partition("\t")
+            remote[name] = digest.removeprefix("sha256:")
+        local = {n: _sha256(os.path.join(folder, n)) for n in os.listdir(folder)}
+        up, gone = plan_publish(local, remote)
+        print(f"{tag}: {len(up)} to upload, {len(gone)} to delete")
+        for i in range(0, len(up), 20):
+            _gh("release", "upload", tag, *(os.path.join(folder, n) for n in up[i:i + 20]), "--clobber")
+        for n in gone:
+            _gh("release", "delete-asset", tag, n, "--yes")
+    _gh("release", "upload", "catalog", os.path.join(out_dir, "bibles.json"), "--clobber")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("discover").add_argument("beblia")
+    sub.add_parser("check")
+    b = sub.add_parser("build")
+    b.add_argument("beblia")
+    b.add_argument("out")
+    b.add_argument("--base-url", default=BASE_URL)
+    sub.add_parser("publish").add_argument("out")
+    a = p.parse_args(argv)
+    if a.cmd == "discover":
+        print(f"added {discover(a.beblia, REPO)} entries")
+    elif a.cmd == "check":
+        index, languages, _ = _load(REPO)
+        problems = check(index, languages)
+        for line in problems:
+            print(line)
+        if problems:
+            sys.exit(1)
+    elif a.cmd == "build":
+        build(a.beblia, a.out, REPO, a.base_url)
+    else:
+        publish(a.out)
+
+
+if __name__ == "__main__":
+    main()

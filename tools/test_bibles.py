@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -5,8 +6,8 @@ import tempfile
 import unittest
 import zipfile
 
-from bibles import (ConvertError, check, convert, coverage, license_flag, propose, read_header,
-                    short_name, split_name, zip_bytes)
+from bibles import (ConvertError, build, check, convert, coverage, discover, license_flag,
+                    plan_publish, propose, read_header, short_name, split_name, zip_bytes)
 
 GEN_1_1 = '<book number="1"><chapter number="1"><verse number="1">a</verse></chapter></book>'
 
@@ -289,6 +290,124 @@ class CheckTest(unittest.TestCase):
         for what, index in bad.items():
             with self.subTest(what):
                 self.assertEqual(len(check(index, LANGS)), 1, check(index, LANGS))
+
+
+class PublishTest(unittest.TestCase):
+    def test_plan_publish(self):
+        up, gone = plan_publish({"a.zip": "1", "b.zip": "2", "c.zip": "3"},
+                                {"a.zip": "1", "b.zip": "9", "old.zip": "4"})
+        self.assertEqual((up, gone), (["b.zip", "c.zip"], ["old.zip"]))
+
+
+def bible_xml(body=GEN_1_1, **attrs):
+    head = "".join(f' {k}="{v}"' for k, v in attrs.items())
+    return f'<?xml version="1.0" encoding="UTF-8"?><bible{head}>{body}</bible>'.encode()
+
+
+class CommandTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = os.path.join(tmp.name, "repo")
+        self.beblia = os.path.join(tmp.name, "beblia")
+        self.out = os.path.join(tmp.name, "out")
+        os.makedirs(os.path.join(self.repo, "bibles"))
+        os.makedirs(self.beblia)
+        self.index_path = os.path.join(self.repo, "bibles", "index.json")
+        with open(os.path.join(self.repo, "bibles", "languages.json"), "w") as f:
+            json.dump(LANGS, f)
+
+    def put(self, name, data):
+        with open(os.path.join(self.beblia, name), "wb") as f:
+            f.write(data)
+
+    def set_index(self, index):
+        with open(self.index_path, "w") as f:
+            json.dump(index, f)
+
+    def read_index(self):
+        with open(self.index_path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_discover_adds_only_new_files_and_keeps_entries(self):
+        edited = GOOD | {"code": "ro_zzz", "name": "Editată", "source": "Romanian2021Bible.xml"}
+        self.set_index([edited])
+        self.put("Romanian2021Bible.xml", bible_xml(translation="x"))
+        self.put("RomanianBible.xml", bible_xml(translation="Cornilescu", status="Public Domain"))
+        self.put("notes.txt", b"not a bible")
+        self.assertEqual(discover(self.beblia, self.repo), 1)
+        raw = self.read_index()
+        index = json.loads(raw)
+        self.assertEqual([e["code"] for e in index], ["ro_vdc", "ro_zzz"])
+        self.assertEqual(index[1], edited)
+        self.assertEqual((index[0]["source"], index[0]["public_domain"]), ("RomanianBible.xml", True))
+        self.assertIn("Editată", raw)
+        self.assertEqual(discover(self.beblia, self.repo), 0)
+        self.assertEqual(self.read_index(), raw)
+
+    def test_discover_sorts_empty_codes_by_source(self):
+        blank = GOOD | {"code": "", "language": "Amharic"}
+        self.set_index([blank | {"source": "AmharicZBible.xml"}, blank | {"source": "AmharicABible.xml"}])
+        for name in ("AmharicZBible.xml", "AmharicABible.xml", "AmharicBible.xml"):
+            self.put(name, bible_xml(translation="x"))
+        self.assertEqual(discover(self.beblia, self.repo), 1)
+        index = json.loads(self.read_index())
+        self.assertEqual([e["code"] for e in index], ["", "", ""])
+        self.assertEqual([e["source"] for e in index], ["AmharicABible.xml", "AmharicBible.xml", "AmharicZBible.xml"])
+
+    def test_discover_fails_on_a_missing_source_and_on_an_unknown_prefix(self):
+        self.set_index([GOOD | {"source": "GoneBible.xml"}, entry(1, source="LostBible.xml")])
+        before = self.read_index()
+        with self.assertRaises(SystemExit) as cm:
+            discover(self.beblia, self.repo)
+        self.assertIn("GoneBible.xml", str(cm.exception))
+        self.assertIn("LostBible.xml", str(cm.exception))
+        self.assertEqual(self.read_index(), before)
+        os.remove(self.index_path)
+        self.put("RomanianBible.xml", bible_xml(translation="x"))
+        self.put("KlingonBible.xml", bible_xml(translation="x"))
+        self.put("VulcanBible.xml", bible_xml(translation="x"))
+        with self.assertRaises(SystemExit) as cm:
+            discover(self.beblia, self.repo)
+        self.assertIn("KlingonBible.xml", str(cm.exception))
+        self.assertIn("VulcanBible.xml", str(cm.exception))
+        self.assertFalse(os.path.exists(self.index_path))
+
+    def test_build_writes_zips_and_the_public_index(self):
+        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+        outside = '<book number="67"><chapter number="1"><verse number="1">x</verse></chapter></book>'
+        self.put("Romanian2021Bible.xml", bible_xml(GEN_1_1 + outside))
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+        self.assertIn("books_outside_canon: 1", stdout.getvalue())
+        with zipfile.ZipFile(os.path.join(self.out, "bibles-1", "ro_ntr.zip")) as z:
+            self.assertEqual(z.namelist(), ["ro_ntr.json"])
+        with open(os.path.join(self.out, "bibles.json"), encoding="utf-8") as f:
+            public = json.load(f)
+        self.assertEqual(len(public), 1)
+        self.assertEqual(public[0]["url"], "http://h/x/bibles-1/ro_ntr.zip")
+        self.assertEqual(public[0]["coverage"], "partial")
+        self.assertNotIn("source", public[0])
+        self.assertNotIn("release", public[0])
+        self.assertEqual(public[0]["code"], "ro_ntr")
+
+    def test_build_names_a_bad_file_and_fails(self):
+        self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
+        self.put("Romanian2021Bible.xml", b"<bible><book number=")
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr), \
+                self.assertRaises(ConvertError):
+            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+        self.assertIn("Romanian2021Bible.xml", stderr.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(self.out, "bibles.json")))
+
+    def test_build_refuses_an_index_that_fails_check(self):
+        self.set_index([GOOD | {"code": "", "source": "Romanian2021Bible.xml"}])
+        self.put("Romanian2021Bible.xml", bible_xml())
+        with self.assertRaises(SystemExit):
+            build(self.beblia, self.out, self.repo, base_url="http://h/x")
+        self.assertFalse(os.path.exists(self.out))
 
 
 if __name__ == "__main__":
