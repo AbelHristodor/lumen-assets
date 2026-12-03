@@ -164,6 +164,8 @@ def check(index, languages):
         for k in KEYS:
             if k not in e or (e[k] in ("", None) and k not in ("copyright", "public_domain")):
                 problems.append(f"{e.get('source')}: {k} is missing or empty")
+            elif k == "public_domain" and not any(e[k] is v for v in (True, False, None)):
+                problems.append(f"{e.get('source')}: public_domain {e[k]!r} is not true, false or null")
         code = e.get("code", "")
         if code and not re.fullmatch(r"[a-z]{2,3}_[a-z0-9]+", code):
             problems.append(f"{e.get('source')}: bad code {code!r}")

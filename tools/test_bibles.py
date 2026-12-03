@@ -261,6 +261,8 @@ def entry(n, **kw):
 class CheckTest(unittest.TestCase):
     def test_good_index_passes(self):
         self.assertEqual(check([GOOD], LANGS), [])
+        self.assertEqual(check([GOOD | {"public_domain": True}], LANGS), [])
+        self.assertEqual(check([GOOD | {"public_domain": False}], LANGS), [])
         self.assertEqual(check([entry(i) for i in range(900)] + [entry(900, release="bibles-2")], LANGS), [])
         self.assertEqual(check([entry(1, language="German", code="de_a"), entry(2)], LANGS), [])
 
@@ -277,6 +279,9 @@ class CheckTest(unittest.TestCase):
             "empty abbreviation": [GOOD | {"abbreviation": ""}],
             "missing key": [no_name],
             "missing copyright": [{k: v for k, v in GOOD.items() if k != "copyright"}],
+            "empty public_domain": [GOOD | {"public_domain": ""}],
+            "text public_domain": [GOOD | {"public_domain": "true"}],
+            "number public_domain": [GOOD | {"public_domain": 0}],
             "full release": [entry(i) for i in range(901)],
             "by code": [entry(2), entry(1)],
             "by language": [entry(1), entry(2, language="German", code="de_a")],
