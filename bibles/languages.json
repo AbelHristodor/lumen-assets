@@ -19,6 +19,10 @@
     "code": "sq",
     "language": "Albanian"
   },
+  "Albanian1872": {
+    "code": "aln",
+    "language": "Albanian Gheg"
+  },
   "Amharic": {
     "code": "am",
     "language": "Amharic"
@@ -53,6 +57,14 @@
     "code": "ar",
     "language": "Arabic"
   },
+  "Arabic1978": {
+    "code": "apd",
+    "language": "Arabic Sudan"
+  },
+  "ArabicAPD": {
+    "code": "apd",
+    "language": "Arabic Sudan"
+  },
   "ArabicAlgeria": {
     "code": "arq",
     "language": "Arabic Algeria"
@@ -65,6 +77,10 @@
     "code": "ary",
     "language": "Arabic Morocco"
   },
+  "ArabicTU2022": {
+    "code": "aeb",
+    "language": "Arabic Tunisia"
+  },
   "ArabicTunisian": {
     "code": "aeb",
     "language": "Arabic Tunisia"
@@ -75,7 +91,11 @@
   },
   "Armenian": {
     "code": "hyw",
-    "language": "Western Armenian"
+    "language": "Armenian Western"
+  },
+  "Armenian2018": {
+    "code": "hy",
+    "language": "Armenian"
   },
   "ArmenianArarat": {
     "code": "hy",
@@ -83,6 +103,10 @@
     "version": "ararat"
   },
   "ArmenianEastern": {
+    "code": "hy",
+    "language": "Armenian"
+  },
+  "ArmenianNEA": {
     "code": "hy",
     "language": "Armenian"
   },
@@ -236,9 +260,41 @@
     "code": "ctd",
     "language": "Chin"
   },
+  "ChinBSI": {
+    "code": "mrh",
+    "language": "Chin Mara"
+  },
+  "ChinCSH": {
+    "code": "csh",
+    "language": "Chin Asho"
+  },
+  "ChinDNT": {
+    "code": "dao",
+    "language": "Chin Daai"
+  },
+  "ChinKNTP": {
+    "code": "anl",
+    "language": "Chin Khongso"
+  },
   "ChinMatupi": {
     "code": "hlt",
     "language": "Chin Matupi"
+  },
+  "ChinSCB2": {
+    "code": "csy",
+    "language": "Chin Siyin"
+  },
+  "ChinTB77": {
+    "code": "ctd",
+    "language": "Chin Tedim"
+  },
+  "ChinTBR17": {
+    "code": "ctd",
+    "language": "Chin Tedim"
+  },
+  "ChinTDB": {
+    "code": "ctd",
+    "language": "Chin Tedim"
   },
   "ChinTedim": {
     "code": "ctd",
@@ -247,6 +303,14 @@
   "Chinese": {
     "code": "zh",
     "language": "Chinese"
+  },
+  "Chinese1919": {
+    "code": "lzh",
+    "language": "Chinese Wenli"
+  },
+  "Chinese1927": {
+    "code": "lzh",
+    "language": "Chinese Wenli"
   },
   "ChineseNanking": {
     "code": "zh",
@@ -266,6 +330,18 @@
     "code": "zh",
     "language": "Chinese Simplified",
     "version": "new"
+  },
+  "ChineseTHV2012": {
+    "code": "hak",
+    "language": "Chinese Hakka"
+  },
+  "ChineseTTVH": {
+    "code": "nan",
+    "language": "Chinese Taiwanese"
+  },
+  "ChineseTTVR": {
+    "code": "nan",
+    "language": "Chinese Taiwanese"
   },
   "ChineseTraditional": {
     "code": "zh",
@@ -336,6 +412,14 @@
   "Dinka": {
     "code": "din",
     "language": "Dinka"
+  },
+  "Dinka2006": {
+    "code": "dik",
+    "language": "Dinka Southwestern"
+  },
+  "DinkaLEKJOT": {
+    "code": "dks",
+    "language": "Dinka Southeastern"
   },
   "Dogri": {
     "code": "doi",
@@ -588,6 +672,18 @@
     "language": "Ghomala"
   },
   "Greek": {
+    "code": "el",
+    "language": "Greek"
+  },
+  "Greek1550": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
+  "GreekBYZ04": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
+  "GreekBYZ18": {
     "code": "grc",
     "language": "Ancient Greek"
   },
@@ -596,9 +692,33 @@
     "language": "Ancient Greek",
     "version": "elzevir"
   },
+  "GreekF35": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
+  "GreekGNT": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
   "GreekModern": {
     "code": "el",
     "language": "Greek"
+  },
+  "GreekSBLGNT": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
+  "GreekTCGNT": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
+  "GreekTHGNT": {
+    "code": "grc",
+    "language": "Ancient Greek"
+  },
+  "GreekTR1894": {
+    "code": "grc",
+    "language": "Ancient Greek"
   },
   "Guarani": {
     "code": "gn",
@@ -734,6 +854,14 @@
     "language": "Japanese"
   },
   "Javanese": {
+    "code": "jv",
+    "language": "Javanese"
+  },
+  "JavaneseJVN": {
+    "code": "jvn",
+    "language": "Caribbean Javanese"
+  },
+  "JavaneseKJS17": {
     "code": "jvn",
     "language": "Caribbean Javanese"
   },
@@ -860,8 +988,36 @@
     "language": "Kumaoni"
   },
   "Kurdish": {
-    "code": "ku",
-    "language": "Kurdish"
+    "code": "ckb",
+    "language": "Kurdish Sorani"
+  },
+  "Kurdish2005": {
+    "code": "kmr",
+    "language": "Kurdish Kurmanji"
+  },
+  "Kurdish2017": {
+    "code": "kmr",
+    "language": "Kurdish Kurmanji"
+  },
+  "KurdishBHD": {
+    "code": "kmr",
+    "language": "Kurdish Kurmanji"
+  },
+  "KurdishKMRNTC": {
+    "code": "kmr",
+    "language": "Kurdish Kurmanji"
+  },
+  "KurdishKMRNTL": {
+    "code": "kmr",
+    "language": "Kurdish Kurmanji"
+  },
+  "KurdishSKB": {
+    "code": "kmr",
+    "language": "Kurdish Kurmanji"
+  },
+  "KurdishSKV": {
+    "code": "sdh",
+    "language": "Kurdish Southern"
   },
   "Kurukh": {
     "code": "kru",
@@ -874,6 +1030,10 @@
   "Lahu": {
     "code": "lhu",
     "language": "Lahu"
+  },
+  "LahuLHINT": {
+    "code": "lhi",
+    "language": "Lahu Shi"
   },
   "Lambadi": {
     "code": "lmn",
@@ -952,6 +1112,10 @@
     "code": "luo",
     "language": "Luo"
   },
+  "Luo1985": {
+    "code": "ach",
+    "language": "Acholi"
+  },
   "Maasai": {
     "code": "mas",
     "language": "Maasai"
@@ -970,6 +1134,10 @@
   },
   "Makhuwa": {
     "code": "mgh",
+    "language": "Makhuwa Meetto"
+  },
+  "MakhuwaVMK": {
+    "code": "vmw",
     "language": "Makhuwa"
   },
   "Makonde": {
@@ -996,6 +1164,14 @@
   "Malaysian": {
     "code": "ms",
     "language": "Malay"
+  },
+  "Malaysian2017": {
+    "code": "xmm",
+    "language": "Malay Manado"
+  },
+  "Malaysian2020": {
+    "code": "max",
+    "language": "Malay North Moluccan"
   },
   "Maori": {
     "code": "mi",
@@ -1034,12 +1210,12 @@
     "language": "Moba"
   },
   "MoldovianCyrillic": {
-    "code": "ro",
-    "language": "Romanian Cyrillic"
+    "code": "gag",
+    "language": "Gagauz Cyrillic"
   },
   "MoldovianLatin": {
-    "code": "ro",
-    "language": "Romanian"
+    "code": "gag",
+    "language": "Gagauz"
   },
   "Mongolian": {
     "code": "mn",
@@ -1059,7 +1235,19 @@
   },
   "Nahuatl": {
     "code": "ngu",
-    "language": "Nahuatl"
+    "language": "Nahuatl Guerrero"
+  },
+  "Nahuatl2012": {
+    "code": "nhi",
+    "language": "Nahuatl Zacatlán"
+  },
+  "Nahuatl2017": {
+    "code": "nsu",
+    "language": "Nahuatl Sierra Negra"
+  },
+  "NahuatlNHE": {
+    "code": "nhe",
+    "language": "Nahuatl Eastern Huasteca"
   },
   "Ndau": {
     "code": "ndc",
@@ -1067,7 +1255,11 @@
   },
   "Ndebele": {
     "code": "nd",
-    "language": "Ndebele"
+    "language": "North Ndebele"
+  },
+  "Ndebele2012": {
+    "code": "nr",
+    "language": "South Ndebele"
   },
   "Nepali": {
     "code": "ne",
@@ -1082,8 +1274,24 @@
     "language": "Nigerian Pidgin"
   },
   "Norwegian": {
-    "code": "no",
-    "language": "Norwegian"
+    "code": "nb",
+    "language": "Norwegian Bokmål"
+  },
+  "Norwegian1921": {
+    "code": "nn",
+    "language": "Norwegian Nynorsk"
+  },
+  "Norwegian1938": {
+    "code": "nn",
+    "language": "Norwegian Nynorsk"
+  },
+  "NorwegianN78NN": {
+    "code": "nn",
+    "language": "Norwegian Nynorsk"
+  },
+  "NorwegianNY2011": {
+    "code": "nn",
+    "language": "Norwegian Nynorsk"
   },
   "Nuer": {
     "code": "nus",
@@ -1096,6 +1304,10 @@
   "Odia": {
     "code": "or",
     "language": "Odia"
+  },
+  "Odia2024": {
+    "code": "kok",
+    "language": "Konkani Siddi"
   },
   "OriginalGreek": {
     "code": "grc",
@@ -1190,6 +1402,10 @@
     "code": "pa",
     "language": "Punjabi"
   },
+  "Punjabi2020": {
+    "code": "pnb",
+    "language": "Punjabi Western"
+  },
   "Qeqchi": {
     "code": "kek",
     "language": "Q'eqchi'"
@@ -1198,13 +1414,77 @@
     "code": "qu",
     "language": "Quechua"
   },
+  "Quechuan2010": {
+    "code": "qub",
+    "language": "Quechua Huallaga"
+  },
+  "QuechuanQVBM": {
+    "code": "qvm",
+    "language": "Quechua Margos"
+  },
+  "QuechuanQVS": {
+    "code": "qvs",
+    "language": "Quechua San Martín"
+  },
+  "QuechuanQVW": {
+    "code": "qvw",
+    "language": "Quechua Huaylla Wanca"
+  },
+  "QuechuanQXO": {
+    "code": "qxo",
+    "language": "Quechua Southern Conchucos"
+  },
   "Romani": {
     "code": "rom",
     "language": "Romani"
   },
+  "Romani2004": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "Romani2007": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "RomaniBACHRO": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
   "RomaniBaltic": {
     "code": "rml",
     "language": "Baltic Romani"
+  },
+  "RomaniCHERGASH": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "RomaniGSP": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "RomaniKALD2004": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "RomaniKALD2020": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "RomaniRMC": {
+    "code": "rmc",
+    "language": "Carpathian Romani"
+  },
+  "RomaniROM07": {
+    "code": "rmy",
+    "language": "Vlax Romani"
+  },
+  "RomaniROM6": {
+    "code": "rmo",
+    "language": "Sinte Romani"
+  },
+  "RomaniSINT2024": {
+    "code": "rmo",
+    "language": "Sinte Romani"
   },
   "Romanian": {
     "code": "ro",
@@ -1213,6 +1493,10 @@
   "Russian": {
     "code": "ru",
     "language": "Russian"
+  },
+  "RussianCSLAV": {
+    "code": "cu",
+    "language": "Church Slavonic"
   },
   "RussianJewish": {
     "code": "ru",
@@ -1360,6 +1644,10 @@
     "code": "nso",
     "language": "Northern Sotho"
   },
+  "Sotho1989": {
+    "code": "st",
+    "language": "Southern Sotho"
+  },
   "Spanish": {
     "code": "es",
     "language": "Spanish"
@@ -1435,6 +1723,10 @@
   "Tatar": {
     "code": "tt",
     "language": "Tatar"
+  },
+  "Tatar2015": {
+    "code": "crh",
+    "language": "Crimean Tatar"
   },
   "Telugu": {
     "code": "te",
