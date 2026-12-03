@@ -131,7 +131,7 @@ def _slug(text):
 
 def propose(filename, attrs, languages, index):
     prefix, qualifier = split_name(filename)
-    row = languages[prefix]
+    row = languages.get(prefix + qualifier) or languages[prefix]
     short = short_name(attrs.get("link", ""))
     word = row.get("version", "") + qualifier
     codes = {e["code"] for e in index}
@@ -215,7 +215,7 @@ def discover(beblia_dir, repo_dir):
     known = {e["source"] for e in index}
     gone = [f"source file is gone: {s}" for s in sorted(known - set(files))]
     new = [n for n in files if n not in known]
-    unknown = [f"no row in languages.json: {n}" for n in files if split_name(n)[0] not in languages]
+    unknown = [f"no row in languages.json: {n}" for n in files if not {"".join(split_name(n)), split_name(n)[0]} & languages.keys()]
     if gone or unknown:
         raise SystemExit("\n".join(gone + unknown))
     for n in new:

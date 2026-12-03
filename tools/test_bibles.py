@@ -249,6 +249,16 @@ class ProposeTest(unittest.TestCase):
         full.append({"code": "ro_a899", "release": "bibles-1"})
         self.assertEqual(propose("Romanian2021Bible.xml", {"language": "x"}, LANGS, full)["release"], "bibles-2")
 
+    def test_propose_stem_row_wins_over_the_prefix_row(self):
+        langs = LANGS | {"Romanian2021": {"code": "gag", "language": "Gagauz", "version": "yeni"}}
+        e = propose("Romanian2021Bible.xml", {"translation": "x"}, langs, [])
+        self.assertEqual((e["code"], e["abbreviation"], e["language"]), ("gag_yeni2021", "yeni2021", "Gagauz"))
+
+    def test_propose_without_a_stem_row_falls_back_to_the_prefix_row(self):
+        langs = LANGS | {"Romanian2021": {"code": "gag", "language": "Gagauz"}}
+        e = propose("Romanian2016Bible.xml", {"translation": "x"}, langs, [])
+        self.assertEqual((e["code"], e["language"]), ("ro_2016", "Romanian"))
+
     def test_propose_unknown_prefix_raises_key_error(self):
         with self.assertRaises(KeyError):
             propose("KlingonBible.xml", {"translation": "x"}, LANGS, [])
@@ -396,6 +406,13 @@ class CommandTest(unittest.TestCase):
         self.assertIn("KlingonBible.xml", str(cm.exception))
         self.assertIn("VulcanBible.xml", str(cm.exception))
         self.assertEqual(self.read_index(), before)
+        with open(os.path.join(self.repo, "bibles", "languages.json"), "w") as f:
+            json.dump(LANGS | {"Klingon2020": {"code": "tlh", "language": "Klingon"}}, f)
+        self.put("Klingon2020Bible.xml", bible_xml(translation="x"))
+        with self.assertRaises(SystemExit) as cm:
+            discover(self.beblia, self.repo)
+        self.assertIn("VulcanBible.xml", str(cm.exception))
+        self.assertNotIn("Klingon2020Bible.xml", str(cm.exception))
 
     def test_build_writes_zips_and_the_public_index(self):
         self.set_index([GOOD | {"source": "Romanian2021Bible.xml"}])
